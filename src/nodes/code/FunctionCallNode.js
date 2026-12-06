@@ -168,17 +168,7 @@ class FunctionCallNode extends Node {
 
 		const functionName = functionNode.build( builder, 'property' );
 
-		const snippet = `${ functionName }( ${ params.join( ', ' ) } )`;
-
-		if ( functionNode.getNodeType( builder ) === 'void' ) {
-
-			builder.addLineFlowCode( snippet, this );
-
-			return '';
-
-		}
-
-		return snippet;
+		return `${ functionName }( ${ params.join( ', ' ) } )`;
 
 	}
 

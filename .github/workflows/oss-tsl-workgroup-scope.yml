@@ -1,8 +1,8 @@
-name: Fork-only TSL workgroup scope cache diagnostic
+name: Fork-only TSL workgroup scope cache candidate
 on:
   push:
     branches:
-      - experiment/tsl-workgroup-scope-cache
+      - experiment/tsl-workgroup-cache-fix
 permissions:
   contents: read
 jobs:
@@ -19,17 +19,17 @@ jobs:
         with:
           node-version: 26
           cache: npm
-      - name: Restore exact upstream source
+      - name: Verify isolated source changes
         run: |
-          git show ac926522cc6c56dbf89c9d914791da28367b4b31:src/nodes/code/FunctionCallNode.js > src/nodes/code/FunctionCallNode.js
-          git diff --exit-code ac926522cc6c56dbf89c9d914791da28367b4b31 -- src
+          test "$(git diff --name-only ac926522cc6c56dbf89c9d914791da28367b4b31 -- src | sort | tr '\n' ' ')" = "src/nodes/core/NodeBuilder.js src/renderers/webgpu/nodes/WGSLNodeBuilder.js "
+          git diff ac926522cc6c56dbf89c9d914791da28367b4b31 --stat -- src
       - run: sudo apt-get update && sudo apt-get install -y mesa-vulkan-drivers xvfb
       - run: npm ci
       - run: xvfb-run -a node test/benchmarks/oss-tsl-workgroup-scope-runner.mjs
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: always()
         with:
-          name: tsl-workgroup-scope-evidence
+          name: tsl-workgroup-cache-candidate
           path: oss-tsl-scope-results/
           retention-days: 7
           if-no-files-found: warn

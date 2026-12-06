@@ -22,7 +22,10 @@ try{
   assert.equal(new Set(result.results.map(r=>r.mode+'/'+r.offset)).size,8);
   for(const r of result.results.filter(r=>r.mode==='inline'))assert.equal(r.outcome,'MATCH',JSON.stringify(r));
   assert(!logs.some(x=>x.type==='pageerror'));
-  console.log('OSS_SCOPE_CONTROLS_PASS');
+  for(const r of result.results)assert.equal(r.outcome,'MATCH',JSON.stringify(r));
+  assert.deepEqual(result.gpuErrors,[]);
+  assert.deepEqual(logs,[]);
+  console.log('OSS_SCOPE_CANDIDATE_PASS');
 }finally{
   if(browser)await browser.close();
   await new Promise(ok=>server.close(ok));

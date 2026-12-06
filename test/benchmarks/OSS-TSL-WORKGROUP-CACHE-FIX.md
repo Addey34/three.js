@@ -1,0 +1,7 @@
+# Workgroup cache dependency candidate
+
+Original exact upstream run [47617004472](https://github.com/Addey34/three.js/actions/runs/47617004472): 7/8 scenarios matched. Reused layout's second shader omitted var<workgroup> ossShared, causing unresolved identifier and invalid dispatch (canary failed). Other cases, including neighbor reads with caller registration, matched. Hosted adapter Google SwiftShader. This is a separate issue from shared mutable VarNode semantics (#35740).
+
+Hypothesis: reuse existing per-builder function cache policy used for uniforms. Extract markFunctionAsBuilderDependent() in NodeBuilder and invoke it from both getUniformFromNode and WGSLNodeBuilder.getScopedArray. Existing nested function propagation remains unchanged. Does not disable the cache for unrelated functions. Tradeoff: functions with workgroup declarations will be compiled per builder, rather than globally; a future alternative could replay declaration dependencies, but that is not needed to test this hypothesis.
+
+Restore original FunctionCallNode exactly so OSS-002 is not included. Candidate source changes limited to NodeBuilder and WGSLNodeBuilder; same eight scenarios now require all MATCH, no GPU errors or browser warnings/errors. No API design for mutable globals, no permanent test or upstream submission yet. Additional nested, atomic, unnamed arrays and cache preservation tests would be required if the candidate passes. Search of open PRs for workgroupArray layout found #35130 (PMREM compute), not proof of no overlap; inspect before publication.
