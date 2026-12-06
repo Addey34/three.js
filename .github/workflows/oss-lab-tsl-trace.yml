@@ -1,0 +1,44 @@
+name: Fork-only LAB-002 TSL compilation trace
+on:
+  push:
+    branches:
+      - experiment/lab-002-tsl-compilation-map
+permissions:
+  contents: read
+jobs:
+  trace:
+    if: github.repository == 'Addey34/three.js'
+    strategy:
+      fail-fast: false
+      matrix:
+        variant: [baseline, candidate]
+    env:
+      OSS_VARIANT: ${{ matrix.variant }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 5
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version: 26
+          cache: npm
+      - name: Select exact source
+        run: |
+          if [ "$OSS_VARIANT" = candidate ]; then
+            git fetch --depth=1 origin 554193fa0ac496d826c2207480c5ac2822fbe5c7
+            git show 554193fa0ac496d826c2207480c5ac2822fbe5c7:src/nodes/code/FunctionCallNode.js > src/nodes/code/FunctionCallNode.js
+            git diff --exit-code 554193fa0ac496d826c2207480c5ac2822fbe5c7 -- src
+          else
+            git diff --exit-code ac926522cc6c56dbf89c9d914791da28367b4b31 -- src
+          fi
+      - run: node test/benchmarks/oss-lab-tsl-trace.mjs
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: lab-002-trace-${{ matrix.variant }}
+          path: oss-lab-trace-results/
+          retention-days: 7
+          if-no-files-found: warn
