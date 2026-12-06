@@ -920,6 +920,7 @@ class BatchedMesh extends Mesh {
 		// track the next indices to copy data to
 		let nextVertexStart = 0;
 		let nextIndexStart = 0;
+		let previousVertexEnd = - 1;
 
 		// Iterate over all geometry ranges in order sorted from earliest in the geometry buffer to latest
 		// in the geometry buffer. Because draw range objects can be reused there is no guarantee of their order.
@@ -984,11 +985,24 @@ class BatchedMesh extends Mesh {
 					const attribute = attributes[ key ];
 					const { array, itemSize } = attribute;
 					array.copyWithin( nextVertexStart * itemSize, vertexStart * itemSize, ( vertexStart + reservedVertexCount ) * itemSize );
-					attribute.addUpdateRange( nextVertexStart * itemSize, reservedVertexCount * itemSize );
+					// Consecutive destinations can share a range created by this optimize() call.
+					// Leave any ranges pending before the call untouched.
+					if ( previousVertexEnd === nextVertexStart ) {
+
+						const ranges = attribute.updateRanges;
+						ranges[ ranges.length - 1 ].count += reservedVertexCount * itemSize;
+
+					} else {
+
+						attribute.addUpdateRange( nextVertexStart * itemSize, reservedVertexCount * itemSize );
+
+					}
+
 					attribute.needsUpdate = true;
 
 				}
 
+				previousVertexEnd = nextVertexStart + reservedVertexCount;
 				geometryInfo.vertexStart = nextVertexStart;
 
 			}
