@@ -4,7 +4,7 @@ Status: fork-only, candidate selected, contributor review required. 2026-12-06.
 
 ## Scope and credit
 
-This experiment investigates the secondary opaque-sort allocation observation in [three.js #35819](https://github.com/mrdoob/three.js/issues/35819). Credit the issue author for identifying the fractional comparator return as a source of temporary V8 allocations. The main lights cache-key problem is outside scope; this change does not close that issue.
+This experiment investigates the secondary opaque-sort allocation observation in [three.js #35819](https://github.com/mrdoob/three.js/issues/35819). Credit [Zacsluss](https://github.com/Zacsluss), the issue author, for identifying the fractional comparator return as a source of temporary V8 allocations. The main lights cache-key problem is outside scope; this change does not close that issue.
 
 Baseline: `ac926522cc6c56dbf89c9d914791da28367b4b31`
 Candidate: `f4210a04afaa36ae22bba2c64fa9fa947d4ed60d`
@@ -61,3 +61,13 @@ The GitHub artifacts have limited retention. This report preserves aggregate res
 The fork-only draft [PR #1](https://github.com/Addey34/three.js/pull/1) remains unchanged. Upstream dev was verified at the baseline SHA on 2026-12-06; targeted searches for open PRs mentioning painterSortStable or 35819 found no matches, not proof of no competing work. Recheck before any submission.
 
 The contribution should be narrowly scoped, explicitly credit the reporter, disclose mixed CPU results, link a reproducible experiment, and be personally understood, reviewed and tested by the contributor in accordance with the upstream AI policy. No automated upstream posting or merging.
+
+## Pre-submission adversarial review (2026-12-06)
+
+- A fresh Python recalculation of the 44 archived runs matched 884 explicitly counted assertions (V4 284, V5 348, Windows 252) and verified 969152 heap sample node references. All three archive SHA-256 values match those recorded above. The observed hardware paired allocation reductions are 33.93%, 34.90%, 39.59%, 39.59%, 39.61%, and 39.29%; two of six paired CPU medians increased. These checks are a second calculation method, not independent human validation. Assertion counts vary with the particular audit procedure and are not a measure of correctness by themselves.
+- Native runs were not fixed at 60 fps; each 600-frame timing run took roughly 3.9–4.2 seconds. Avoid a 60 Hz extrapolation presented as an observed hardware rate. Other workloads were running on the contributor's machine. The scenes are synthetic, use a single opaque material, disable frustum culling, and do not establish improvement in every application. No GPU execution time is measured; only CPU submission and elapsed frame intervals.
+- V8 profiles estimate allocation volume, not exact allocated bytes. The function attribution is based on stack names and bundle URLs, with matching line/column positions for the original and candidate. Inlining and sampling can hide individual allocations. No major-GC improvement can be inferred.
+- The original code modification adds 21 minified bytes / 11 gzip bytes to the WebGPU bundle per the fork Read size job; core/WebGL bundle size unchanged.
+- Optional permanent QUnit coverage is isolated in [fork draft #2](https://github.com/Addey34/three.js/pull/2) at `3832e29b0bb5df390cb2fad060d773d23a350bac`. Seven assertions passed on baseline and candidate in an isolated JS assertion harness; five deliberate source mutations were detected. Official QUnit/CI results are pending. It adds 80 test lines and one import; decide whether this scope is proportionate before proposing it upstream. Fork draft #1 remains the one-line candidate. No upstream submission.
+- [Maintainer comment](https://github.com/mrdoob/three.js/issues/35819#issuecomment-7411429949) requests major-GC traces in the discussion of the lights cache. Do not imply that this experiment satisfies that separate request or resolves the primary issue. A concise reproduction and raw evidence appropriate for public sharing are still to be prepared; do not upload the hardware archive without reviewing privacy and user approval.
+- Final gates: official CI of whichever exact head is selected, focused test lint, concise reproduction, source/benchmark review, check upstream for changes and competing work, contributor's personal understanding/testing/review, explicit publication approval. No claim of exhaustive absence of bugs.
