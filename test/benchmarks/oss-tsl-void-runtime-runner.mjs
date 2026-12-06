@@ -38,11 +38,21 @@ try {
     assert.equal(n.sentinel,91,n.backend+' canary');
     assert.equal(n.value,variant==='candidate'?4:0,n.backend+' native result');
   }
-  assert.equal(result.tests.filter(t=>!t.name.startsWith('Native void side effects')&&t!==permanent).length,4);
-  for(const t of result.tests.filter(t=>!t.name.startsWith('Native void side effects')&&t!==permanent)){
+  const previousNames=['A layout function reads uniforms','A layout function reads uniforms in another shader','A layout function samples a texture','A layout function samples a texture in another shader'];
+  const expectedPrevious=previousNames.flatMap(name=>['webgpu','webgl'].map(backend=>name+' ['+backend+']')).sort();
+  const previous=result.tests.filter(t=>!t.name.startsWith('Native void side effects')&&t!==permanent);
+  assert.deepEqual(previous.map(t=>t.name).sort(),expectedPrevious,'exact existing test identities');
+  assert.deepEqual(result.native.map(n=>n.backend).sort(),['webgl','webgpu'],'both native backends required');
+  assert.equal(result.tests.length,11);
+  for(const t of previous){
     assert.equal(t.failed,0,t.name);
-    assert(t.assertions.every(a=>!String(a.message).includes('SKIPPED:')),t.name+' skipped');
+    assert.equal(t.total,t.name.includes('another shader')?2:1,t.name+' assertion count');
+    assert(t.assertions.every(a=>a.result===true&&!String(a.message).includes('SKIPPED:')),t.name+' skipped or failed');
   }
+  assert.equal(result.stats.total,18);
+  assert.equal(result.stats.failed,variant==='candidate'?0:4);
+  assert.equal(result.stats.passed,variant==='candidate'?18:14);
+  assert.deepEqual(logs,[],'unexpected browser warnings or errors');
   console.log('OSS_VOID_RUNTIME_GATE '+JSON.stringify({variant,permanentAssertions:2,nativeBackends:result.native.map(x=>x.backend),webglUnavailable:!!result.adapters.webgl?.unavailable}));
 }finally{
   if(browser)await browser.close();
