@@ -21,8 +21,9 @@ const probe=`await page.evaluate(()=>{const r=window.__r07d;if(!r)return null;re
 const modified=original.replace(marker,marker+'\n  const r07Approach = '+probe+';\n  await page.evaluate(()=>{const r=window.__r07d;if(r){r.calls=0;r.nonempty=0;r.totalMs=0;r.rows.length=0;}});').replace(steadyMarker,steadyMarker+'\n  const r07Steady = '+probe+';').replace('    buildings,\n  });','    buildings,\n    altitude, r07Approach, r07Steady,\n  });');
 const measure=resolve(dirname(script),'measure-perf-r07d.local.mjs');
 assert(!existsSync(measure),'Refusing to overwrite existing local measurement script');
-writeFileSync(measure,modified,{flag:'wx'});
+assert(!existsSync(out),'Choose a new report directory; existing evidence must not be overwritten');
 mkdirSync(out,{recursive:true});
+writeFileSync(measure,modified,{flag:'wx'});
 const results={kind,software,rounds,cpu,tier,scenes,records:[],errors:[]};
 const save=()=>writeFileSync(resolve(out,'summary.json'),JSON.stringify(results,null,2));
 const med=x=>{const s=[...x].sort((a,b)=>a-b);return s.length?(s[(s.length-1)>>1]+s[s.length>>1])/2:null;};

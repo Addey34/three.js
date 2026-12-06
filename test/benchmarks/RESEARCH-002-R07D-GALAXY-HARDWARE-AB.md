@@ -7,8 +7,11 @@ Use a fresh detached disposable Galaxy worktree for each mode at a493561c2f0bb61
 $lab = (Resolve-Path .\three.js).Path
 $gal = (Resolve-Path .\galaxy-3d).Path
 $rev = 'a493561c2f0bb61921c4f43637162de802c4c104'
-git -C $gal worktree add --detach ..\gal-r07-a $rev
-git -C $gal worktree add --detach ..\gal-r07-b $rev
+git -C $lab fetch origin experiment/research-002-galaxy-hardware-ab
+# Use a clean dedicated fork checkout, or a separate worktree of this ref.
+git -C $lab switch --detach FETCH_HEAD
+git -C $gal worktree add --detach (Join-Path (Get-Location).Path 'gal-r07-a') $rev
+git -C $gal worktree add --detach (Join-Path (Get-Location).Path 'gal-r07-b') $rev
 # Resolve actual worktree locations reported by git; use absolute paths below.
 $a = (Resolve-Path .\gal-r07-a).Path
 $b = (Resolve-Path .\gal-r07-b).Path
