@@ -4,17 +4,14 @@ import {resolve} from 'node:path';
 const galaxy=resolve(process.argv[2]??'galaxy'),core=resolve(galaxy,'src/core');
 await copyFile(new URL('./oss-research-galaxy-tile-heap.mjs',import.meta.url),resolve(core,'tileHeapR07Candidate.mjs'));
 await writeFile(resolve(core,'tileHeapR07Adapter.ts'),`// Temporary CI fixture, never committed to Galaxy.
-import assert from 'node:assert/strict';
-import {selectTiles as baseline, type TileView, type TileSelectionOptions} from './tileSelection';
+import type {TileView,TileSelectionOptions} from './tileSelection';
 import {tileMatrix} from './tilePyramid';
 // @ts-expect-error experimental JavaScript module
 import {selectTilesHeap} from './tileHeapR07Candidate.mjs';
 export {tileBudgetForSize} from './tileSelection';
 export type {TileView,TileSelectionOptions} from './tileSelection';
 export function selectTiles(view: TileView, options: TileSelectionOptions) {
- const result=selectTilesHeap(view,options,tileMatrix);
- assert.deepEqual(result,baseline(view,options));
- return result;
+ return selectTilesHeap(view,options,tileMatrix);
 }
 `);
 for(const name of ['tileSelection.test.ts','tileSelection.equivalence.test.ts']){
