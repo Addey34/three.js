@@ -17,8 +17,8 @@ const server = createServer(async (req,res) => {
 await new Promise((ok,fail)=>{server.once('error',fail);server.listen(0,'127.0.0.1',ok);});
 const origin='http://127.0.0.1:'+server.address().port;
 const records=[];
-const names=['constant','local','pureLayout','localLayout','inlineCapture','reported','returnValue','localRepeated','sharedRead','propertyWrite','propertyRead','sharedVoid','nestedLayout','sharedRepeated'];
-const controls=new Set(['constant','local','pureLayout','localLayout','inlineCapture','returnValue','localRepeated']);
+const names=['constant','local','pureLayout','localLayout','inlineCapture','reported','returnValue','localRepeated','sharedRead','propertyWrite','propertyRead','sharedVoid','nestedLayout','sharedRepeated','explicitVoid','inlineVoid','parameterReturn','storageWrite','storageRead','storageVoid'];
+const controls=new Set(['constant','local','pureLayout','localLayout','inlineCapture','returnValue','localRepeated','inlineVoid','parameterReturn']);
 await mkdir('oss-tsl-results',{recursive:true});
 try {
   for(const name of names){

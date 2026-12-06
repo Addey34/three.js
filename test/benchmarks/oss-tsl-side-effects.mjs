@@ -32,7 +32,13 @@ const tests = {
 	propertyRead: null,
 	sharedVoid: null,
 	nestedLayout: null,
-	sharedRepeated: null
+	sharedRepeated: null,
+	explicitVoid: null,
+	inlineVoid: null,
+	parameterReturn: null,
+	storageWrite: null,
+	storageRead: null,
+	storageVoid: null
 };
 
 const expected = { localRepeated: 8, sharedRepeated: 12 };
@@ -41,6 +47,48 @@ function createExpression( name ) {
 	if ( tests[ name ] !== null ) return tests[ name ];
 
 	const layout = ( fn, name, type = 'float' ) => Fn( fn ).setLayout( { name, type, inputs: [] } );
+
+	if ( name === 'parameterReturn' ) {
+		const increment = Fn( ( [ x ] ) => x.add( 1 ) ).setLayout( {
+			name: 'incrementParameter', type: 'float', inputs: [ { name: 'x', type: 'float' } ]
+		} );
+		return () => {
+			const value = float( 2 ).toVar();
+			value.assign( increment( value ) );
+			value.assign( increment( value ) );
+			return value;
+		};
+	}
+
+	if ( name.startsWith( 'storage' ) ) {
+		const buffer = instancedArray( 1, 'float' );
+		if ( name === 'storageRead' ) {
+			const read = layout( () => buffer.element( 0 ), 'readStorage' );
+			return () => {
+				buffer.element( 0 ).assign( 4 );
+				return read();
+			};
+		}
+		if ( name === 'storageVoid' ) {
+			const write = Fn( () => {
+				buffer.element( 0 ).assign( 4 );
+			}, 'void' ).setLayout( { name: 'writeStorageVoid', type: 'void', inputs: [] } );
+			return () => {
+				buffer.element( 0 ).assign( 0 );
+				write();
+				return buffer.element( 0 );
+			};
+		}
+		const write = layout( () => {
+			buffer.element( 0 ).assign( 4 );
+			return float( 0 );
+		}, 'writeStorage' );
+		return () => {
+			buffer.element( 0 ).assign( 0 );
+			const token = write().toVar();
+			return token.add( buffer.element( 0 ) );
+		};
+	}
 
 	if ( name === 'returnValue' ) {
 		const getValue = layout( () => float( 4 ), 'getValue' );
@@ -67,6 +115,18 @@ function createExpression( name ) {
 		return () => {
 			value.assign( 4 );
 			return getValue();
+		};
+	}
+
+	if ( name === 'explicitVoid' || name === 'inlineVoid' ) {
+		const write = Fn( () => {
+			value.assign( 4 );
+		}, 'void' );
+		if ( name === 'explicitVoid' ) write.setLayout( { name: 'writeExplicitVoid', type: 'void', inputs: [] } );
+		return () => {
+			value.assign( 0 );
+			write();
+			return value;
 		};
 	}
 
