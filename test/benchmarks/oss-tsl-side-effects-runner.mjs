@@ -17,9 +17,11 @@ const server = createServer(async (req,res) => {
 await new Promise((ok,fail)=>{server.once('error',fail);server.listen(0,'127.0.0.1',ok);});
 const origin='http://127.0.0.1:'+server.address().port;
 const records=[];
+const names=['constant','local','pureLayout','localLayout','inlineCapture','reported','returnValue','localRepeated','sharedRead','propertyWrite','propertyRead','sharedVoid','nestedLayout','sharedRepeated'];
+const controls=new Set(['constant','local','pureLayout','localLayout','inlineCapture','returnValue','localRepeated']);
 await mkdir('oss-tsl-results',{recursive:true});
 try {
-  for(const name of ['constant','local','pureLayout','localLayout','inlineCapture','reported']){
+  for(const name of names){
     const browser=await puppeteer.launch({headless:false,args:['--enable-unsafe-webgpu','--enable-features=Vulkan','--disable-vulkan-surface','--ignore-gpu-blocklist','--disable-gpu-driver-bug-workarounds','--disable-gpu-watchdog','--no-sandbox'],env:{...process.env,VK_DRIVER_FILES:'/usr/share/vulkan/icd.d/lvp_icd.x86_64.json'}});
     try{
       const page=await browser.newPage();
@@ -29,20 +31,22 @@ try {
       await page.goto(origin+'/test/benchmarks/oss-tsl-side-effects.html?case='+name);
       await page.waitForFunction(()=>window.ossTSL?.ready,{timeout:60000});
       const state=await page.evaluate(()=>window.ossTSL);
-      records.push({name,state,logs});
+      const c=state.cases[0];
+      const outcome=state.error?'JS_ERROR':!c?'MISSING_RESULT':c.gpuErrors.length?'GPU_ERROR':JSON.stringify(c.actual)===JSON.stringify(c.expected)?'MATCH':'WRONG_VALUE';
+      records.push({name,state,logs,outcome});
+      console.log('OSS_TSL_OUTCOME '+JSON.stringify({name,outcome,expected:c?.expected,actual:c?.actual}));
+      console.log('OSS_TSL_SHADER '+JSON.stringify({name,shaders:c?.shaders}));
       await writeFile('oss-tsl-results/'+name+'.json',JSON.stringify({name,state,logs},null,2));
       console.log('OSS_TSL_CASE '+JSON.stringify({name,error:state.error,adapter:state.adapter,actual:state.cases[0]?.actual,gpuErrors:state.cases[0]?.gpuErrors,shaderCount:state.cases[0]?.shaders.length,logs}));
     }finally{await browser.close();}
   }
-  assert.equal(records.length,6);
-  for(const r of records.slice(0,4)){
-    assert.equal(r.state.error,null,r.name);
-    assert.deepEqual(r.state.cases[0].actual,[4],r.name);
-    assert.deepEqual(r.state.cases[0].gpuErrors,[],r.name);
+  assert.equal(records.length,names.length);
+  for(const r of records.filter(r=>controls.has(r.name))){
+    assert.equal(r.outcome,'MATCH',r.name);
   }
   assert(records.every(r=>JSON.stringify(r.state.adapter)===JSON.stringify(records[0].state.adapter)),'adapter mismatch');
   console.log('OSS_TSL_CONTROLS_PASS');
-  console.log('OSS_TSL_OBSERVATION '+JSON.stringify(records.slice(4).map(r=>({name:r.name,error:r.state.error,actual:r.state.cases[0]?.actual,gpuErrors:r.state.cases[0]?.gpuErrors}))));
+  console.log('OSS_TSL_OBSERVATION '+JSON.stringify(records.filter(r=>!controls.has(r.name)).map(r=>({name:r.name,outcome:r.outcome,error:r.state.error,actual:r.state.cases[0]?.actual,gpuErrors:r.state.cases[0]?.gpuErrors}))));
 }finally{
   await writeFile('oss-tsl-results/results.json',JSON.stringify(records,null,2));
   await new Promise(ok=>server.close(ok));
