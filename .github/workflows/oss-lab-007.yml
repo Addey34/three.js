@@ -1,0 +1,50 @@
+name: Fork-only LAB-007 targeted BatchedMesh compaction
+on:
+  push:
+    branches:
+      - experiment/lab-007-batched-optimize-ranges
+permissions:
+  contents: read
+jobs:
+  focused:
+    if: github.repository == 'Addey34/three.js'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version: 26
+          cache: npm
+      - run: |
+          test "$(git diff --name-only ac926522cc6c56dbf89c9d914791da28367b4b31 HEAD -- src)" = "src/objects/BatchedMesh.js"
+          git show ac926522cc6c56dbf89c9d914791da28367b4b31:src/objects/BatchedMesh.js > src/objects/BatchedMesh.lab007-baseline.js
+          node test/benchmarks/oss-lab-007-producer.mjs
+      - run: npm ci
+      - run: npx eslint src/objects/BatchedMesh.js
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: lab007-producer-evidence
+          path: oss-lab007-results/
+          retention-days: 7
+          if-no-files-found: warn
+  upstream-unit:
+    if: github.repository == 'Addey34/three.js'
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version: 26
+          cache: npm
+      - run: sudo apt-get update && sudo apt-get install -y mesa-vulkan-drivers xvfb
+      - run: npm ci
+      - run: npm run test-unit
+      - run: npm run test-unit-addons
