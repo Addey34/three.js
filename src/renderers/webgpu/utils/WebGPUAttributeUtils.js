@@ -116,7 +116,11 @@ function coalesceUpdateRanges( ranges, length ) {
 
 	for ( let i = 0; i < ranges.length; i ++ ) {
 
-		const { start, count } = ranges[ i ];
+		const range = ranges[ i ];
+
+		if ( range === null || range === undefined ) return ranges;
+
+		const { start, count } = range;
 
 		if ( ! Number.isSafeInteger( start ) || ! Number.isSafeInteger( count ) || start < 0 || count <= 0 || start > length - count ) return ranges;
 
