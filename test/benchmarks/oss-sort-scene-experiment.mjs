@@ -17,13 +17,18 @@ assert.equal(candidate, execFileSync('git', ['show', candidateRef + ':' + file],
 assert.equal(original.split('return a.z - b.z;').length, 2);
 assert.equal(candidate, original.replace('return a.z - b.z;', 'return a.z < b.z ? - 1 : a.z > b.z ? 1 : a.z - b.z;'));
 
+// Alternative: avoid the inequality branch on the common ordered-depth path.
+const before = "\t} else if ( a.z !== b.z ) {\n\n\t\treturn a.z - b.z;\n\n\t} else {";
+const after = "\t} else if ( a.z < b.z ) {\n\n\t\treturn - 1;\n\n\t} else if ( a.z > b.z ) {\n\n\t\treturn 1;\n\n\t} else if ( a.z !== b.z ) {\n\n\t\treturn NaN;\n\n\t} else {";
+assert.equal(original.split(before).length, 2);
+const ordered = original.replace(before, after);
 const root = await mkdtemp(join(tmpdir(), 'oss-sort-'));
 const out = resolve('oss-benchmark-results');
 await mkdir(out, { recursive: true });
 const results = [];
 let server;
 try {
-  for (const [mode, source] of [['baseline', original], ['candidate', candidate]]) {
+  for (const [mode, source] of [['baseline', original], ['candidate', candidate], ['ordered', ordered]]) {
     await writeFile(file, source);
     execFileSync('npm', ['run', 'build'], { stdio: 'inherit' });
     await cp('build', join(root, mode), { recursive: true });
@@ -47,9 +52,8 @@ try {
   await new Promise((ok, fail) => { server.once('error', fail); server.listen(0, '127.0.0.1', ok); });
   const origin = 'http://127.0.0.1:' + server.address().port;
   const scenarios = [
-    { name: 'small-dynamic', objects: 100, dynamic: true, order: ['baseline','candidate','candidate','baseline'] },
-    { name: 'standard-dynamic', objects: 1000, dynamic: true, order: ['baseline','candidate','candidate','baseline','baseline','candidate'] },
-    { name: 'large-static', objects: 3000, dynamic: false, order: ['candidate','baseline','baseline','candidate'] }
+    { name: 'large-static', objects: 3000, dynamic: false, order: ['baseline','candidate','ordered','candidate','ordered','baseline','ordered','baseline','candidate'] },
+    { name: 'large-dynamic', objects: 3000, dynamic: true, order: ['candidate','baseline','ordered','baseline','ordered','candidate','ordered','candidate','baseline'] }
   ];
   const order = scenarios.flatMap(({order,...scenario}) => order.map(mode => ({mode,scenario})));
   for (const [index, {mode,scenario}] of order.entries()) {
@@ -216,7 +220,7 @@ try {
       for (const key of ['drawCalls','maxDrawCalls','minTriangles','maxTriangles']) assert.equal(r[key],rows[0][key]);
     }
     const group = {};
-    for (const mode of ['baseline','candidate']) {
+    for (const mode of ['baseline','candidate','ordered']) {
       const runs=rows.filter(r=>r.mode===mode);
       group[mode] = {
         runs:runs.length, frames:runs.reduce((n,r)=>n+r.frames,0),
@@ -235,7 +239,7 @@ try {
     }
     summary[scenario.name]=group;
   }
-  console.log('OSS_SORT_V4_SUMMARY '+JSON.stringify(summary));
+  console.log('OSS_SORT_V5_SUMMARY '+JSON.stringify(summary));
   await writeFile(join(out,'summary.json'),JSON.stringify(summary,null,2));
 } finally {
   await writeFile(file, candidate);
