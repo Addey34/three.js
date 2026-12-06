@@ -1,0 +1,37 @@
+name: Fork-only LAB-005 legacy resource ownership
+on:
+  push:
+    branches:
+      - experiment/lab-005-galaxy-legacy-ownership
+permissions:
+  contents: read
+jobs:
+  legacy:
+    if: github.repository == 'Addey34/three.js'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version: 26
+          cache: npm
+      - run: git diff --exit-code ac926522cc6c56dbf89c9d914791da28367b4b31 -- src
+      - run: sudo apt-get update && sudo apt-get install -y mesa-vulkan-drivers xvfb
+      - run: npm ci
+      - name: Fetch and verify exact Galaxy dependency
+        run: |
+          mkdir -p oss-legacy-r176
+          npm pack three@0.176.0 --pack-destination oss-legacy-r176
+          node --input-type=module -e "import { readFileSync } from 'node:fs'; import {createHash} from 'node:crypto'; import assert from 'node:assert/strict'; assert.equal(createHash('sha512').update(readFileSync('oss-legacy-r176/three-0.176.0.tgz')).digest('base64'),'PWRKYWQo23ojf9oZSlRGH8K09q7nRSWx6LY/HF/UUrMdYgN9i1e2OwJYHoQjwc6HF/4lvvYLC5YC1X8UJL2ZpA==')"
+          tar -xzf oss-legacy-r176/three-0.176.0.tgz -C oss-legacy-r176
+      - run: xvfb-run -a node test/benchmarks/oss-lab-legacy-ownership-runner.mjs
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: lab-005-legacy-ownership
+          path: oss-lab-legacy-results/
+          retention-days: 7
+          if-no-files-found: warn
