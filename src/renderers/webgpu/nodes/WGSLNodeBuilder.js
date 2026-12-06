@@ -1976,7 +1976,9 @@ ${ flowData.code }
 
 			if ( isAtomic === true ) type = `atomic<${type}>`;
 
-			snippets.push( `var<${scope}> ${name}: array< ${type}, ${bufferCount} >;` );
+			// Experimental scalar declaration; null is internal to the prototype.
+			const declarationType = bufferCount === null ? type : `array< ${type}, ${bufferCount} >`;
+			snippets.push( `var<${scope}> ${name}: ${declarationType};` );
 
 		}
 

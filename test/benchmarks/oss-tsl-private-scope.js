@@ -1,5 +1,16 @@
 import { WebGPURenderer } from 'three/webgpu';
-import { Fn, uint, instancedArray, workgroupArray, instanceIndex, wgsl, wgslFn } from 'three/tsl';
+import { Fn, If, uint, instancedArray, workgroupArray, workgroupBarrier, instanceIndex, invocationLocalIndex, wgsl, wgslFn } from 'three/tsl';
+import Node from '../../src/nodes/core/Node.js';
+
+// Test-only declaration node. No exported TSL API or initialization policy.
+class ScopedScalar extends Node {
+  constructor(scope){super('uint');this.scope=scope;this.name='ossScalar_'+this.id;}
+  isCacheable(){return false;}
+  generate(builder){
+    if(builder.shaderStage!=='compute')throw Error('Prototype is compute-only');
+    return builder.getScopedArray(this.name,this.scope,'uint',null,false);
+  }
+}
 
 const state=window.ossPrivate={ready:false,error:null,adapter:null,results:[],gpuErrors:[],lost:[]};
 async function run(){
@@ -24,11 +35,11 @@ async function run(){
   const nativeGet=wgslFn('fn ossNativeGet() -> u32 { return ossNative; }',[nativeDeclaration]);
   const pure=Fn(([value])=>value).setLayout({name:'ossPure',type:'uint',inputs:[{name:'value',type:'uint'}]});
 
-  for(const mode of ['nativePrivate','parameterReturn','privateArrayCaller','privateArrayLayouts','ordinaryVar']){
+  for(const mode of ['nativePrivate','parameterReturn','privateArrayCaller','privateArrayLayouts','scalarPrivate','scalarWorkgroup']){
     // Unsupported Private scope is a diagnostic only, never a public API recommendation.
     const array=workgroupArray('uint',1).setScope('Private').setName('ossPrivateArray');
-    const variable=uint(0).toVar('ossOrdinary');
-    const shared=mode==='ordinaryVar'?variable:array.element(uint(0));
+    const scalar=mode==='scalarPrivate'||mode==='scalarWorkgroup';
+    const shared=scalar?new ScopedScalar(mode==='scalarPrivate'?'private':'workgroup'):array.element(uint(0));
     const setValue=Fn(([value])=>{
       const previous=shared.toVar();
       shared.assign(value);
@@ -46,9 +57,16 @@ async function run(){
         }else if(mode==='parameterReturn'){
           prior.element(instanceIndex).assign(uint(0));
           output.element(instanceIndex).assign(pure(value));
+        }else if(mode==='scalarWorkgroup'){
+          // One writer per group, all invocations read after the barrier.
+          If(invocationLocalIndex.equal(uint(0)),()=>{
+            prior.element(instanceIndex).assign(setValue(value));
+          });
+          workgroupBarrier();
+          output.element(instanceIndex).assign(getValue());
         }else{
           prior.element(instanceIndex).assign(setValue(value));
-          output.element(instanceIndex).assign(mode==='privateArrayLayouts'?getValue():shared);
+          output.element(instanceIndex).assign(mode==='privateArrayLayouts'||mode==='scalarPrivate'?getValue():shared);
         }
         canary.element(instanceIndex).assign(uint(91));
       })().compute(count,[width]);
@@ -60,7 +78,7 @@ async function run(){
       const sentinel=Array.from(new Uint32Array(await renderer.getArrayBufferAsync(canary.value)));
       await device.queue.onSubmittedWorkDone();
       await new Promise(resolve=>setTimeout(resolve,75));
-      const expected=Array.from({length:count},(_,i)=>i+offset);
+      const expected=Array.from({length:count},(_,i)=>offset+(mode==='scalarWorkgroup'?Math.floor(i/width)*width:i));
       const caseErrors=state.gpuErrors.slice(errors);
       const outcome=caseErrors.length?'GPU_ERROR':sentinel.some(v=>v!==91)?'INVALID_DISPATCH':JSON.stringify(actual)===JSON.stringify(expected)&&previous.every(v=>v===0)?'MATCH':'WRONG_VALUE';
       state.results.push({mode,offset,actual,expected,previous,sentinel,outcome,gpuErrors:caseErrors,shaders:shaders.slice(start)});

@@ -1,19 +1,13 @@
-name: Fork-only explicit private scope diagnostic
+name: Fork-only scoped scalar prototype
 on:
   push:
     branches:
-      - experiment/tsl-explicit-private-scope
+      - experiment/tsl-scoped-scalar-prototype
 permissions:
   contents: read
 jobs:
   diagnose:
     if: github.repository == 'Addey34/three.js'
-    strategy:
-      fail-fast: false
-      matrix:
-        variant: [baseline, cacheCandidate]
-    env:
-      OSS_VARIANT: ${{ matrix.variant }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -25,22 +19,17 @@ jobs:
         with:
           node-version: 26
           cache: npm
-      - name: Select exact engine
+      - name: Verify experimental source isolation
         run: |
-          if [ "$OSS_VARIANT" = baseline ]; then
-            git show ac926522cc6c56dbf89c9d914791da28367b4b31:src/nodes/core/NodeBuilder.js > src/nodes/core/NodeBuilder.js
-            git show ac926522cc6c56dbf89c9d914791da28367b4b31:src/renderers/webgpu/nodes/WGSLNodeBuilder.js > src/renderers/webgpu/nodes/WGSLNodeBuilder.js
-            git diff --exit-code ac926522cc6c56dbf89c9d914791da28367b4b31 -- src
-          else
-            git diff --exit-code 5c270910b88221b49a3298e81b1b132069924283 -- src
-          fi
+          test "$(git diff --name-only 5c270910b88221b49a3298e81b1b132069924283 -- src)" = "src/renderers/webgpu/nodes/WGSLNodeBuilder.js"
+          git diff 5c270910b88221b49a3298e81b1b132069924283 --stat -- src
       - run: sudo apt-get update && sudo apt-get install -y mesa-vulkan-drivers xvfb
       - run: npm ci
       - run: xvfb-run -a node test/benchmarks/oss-tsl-private-scope-runner.mjs
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: always()
         with:
-          name: tsl-private-scope-${{ matrix.variant }}
+          name: tsl-scoped-scalar-prototype
           path: oss-tsl-private-results/
           retention-days: 7
           if-no-files-found: warn
