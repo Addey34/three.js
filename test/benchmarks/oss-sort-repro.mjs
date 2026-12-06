@@ -67,6 +67,10 @@ async function start() {
 	await renderer.init();
 	if ( ! renderer.backend.isWebGPUBackend ) throw Error( 'WebGPU unavailable; fallback rejected' );
 	state.backend = 'WebGPU';
+	const adapterInfo = renderer.backend.device.adapterInfo;
+	if ( ! adapterInfo ) throw Error( 'Actual device adapter identity unavailable' );
+	state.adapter = Object.fromEntries( [ 'vendor', 'architecture', 'device', 'description', 'isFallbackAdapter' ].map( key => [ key, adapterInfo[ key ] ?? null ] ) );
+	if ( ! state.adapter.vendor && ! state.adapter.architecture && ! state.adapter.description ) throw Error( 'Empty adapter identity' );
 	renderer.backend.device.lost.then( info => fail( 'Device lost: ' + info.reason ) );
 	renderer.backend.device.addEventListener( 'uncapturederror', event => fail( event.error ) );
 	renderer.setOpaqueSort( mode === 'baseline' ? baselineSort : candidateSort );

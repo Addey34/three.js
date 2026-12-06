@@ -1,10 +1,13 @@
 // Fork-only smoke test of the minimal same-build reproduction.
 import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
-import { readFile } from 'node:fs/promises';
+import { access, readFile, readdir } from 'node:fs/promises';
 import { resolve, sep } from 'node:path';
 import puppeteer from 'puppeteer';
 
+const icd = '/usr/share/vulkan/icd.d/lvp_icd.x86_64.json';
+const icdPresent = await access(icd).then(()=>true,()=>false);
+console.log('OSS_REPRO_ENV '+JSON.stringify({requestedICD:icd,icdPresent,availableICDs:await readdir('/usr/share/vulkan/icd.d')}));
 const root = resolve('.');
 const server = createServer(async (req,res) => {
   try {
@@ -37,6 +40,8 @@ try {
         assert.equal(state.error,null);
         assert.equal(state.ready,true);
         assert.equal(state.backend,'WebGPU');
+        assert(state.adapter && (state.adapter.vendor || state.adapter.architecture || state.adapter.description),'Missing adapter identity');
+        if(records.length)assert.deepEqual(state.adapter,records[0].adapter,'Adapter changed between runs');
         assert.equal(state.mode,mode);
         assert.equal(state.dynamic,motion==='dynamic');
         assert(state.drawCalls>=1000 && state.triangles>=12000);

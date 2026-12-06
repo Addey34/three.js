@@ -28,3 +28,7 @@ Upstream [#33559](https://github.com/mrdoob/three.js/issues/33559) is still open
 ## Next steps
 
 Qualify the corrected exact PR head and focused lint. Use upstream tests rather than duplicate all of them. For the next investigation, inspect the existing #33559 discussion and reproduction before doing work; do not submit unsolicited changes to the test harness or mix this issue with opaque sorting. Add custom tools only for source-pinned A/B orchestration, scenario-specific invariants, evidence audit and reproducibility where existing tools do not supply them.
+
+## Existing work decision: #33559
+
+Reviewed all 19 issue comments and related pull requests. [#34548](https://github.com/mrdoob/three.js/pull/34548) was closed without merge on October 15, 2026; maintainers requested concision and suggested an internal follow-up. [#33650](https://github.com/mrdoob/three.js/pull/33650), [#34225](https://github.com/mrdoob/three.js/pull/34225), and [#35841](https://github.com/mrdoob/three.js/pull/35841) were merged. The reporter's existing [deterministic reproduction](https://github.com/unlikelyzero/three.js/tree/repro-33559) and prior fix mean that writing the same device-loss retry patch would duplicate work. Do not reopen or duplicate it without maintainer interest. Use this research as a qualification lesson: verify actual adapter metadata, do not assume the requested ICD is selected, record per-example outcomes and retries. No code copied from external contributors. See evidence report for the historical Linux provenance correction.
