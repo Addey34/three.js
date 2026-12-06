@@ -1,0 +1,9 @@
+# Targeted void call emission hypothesis
+
+Parent e5c55a953ea41685e2ee144b4843861218790c93. Fork-only, diagnostic candidate, not an upstream PR.
+
+[20-case baseline](https://github.com/Addey34/three.js/actions/runs/47614500981): 11 MATCH, 6 WRONG_VALUE, 3 GPU_ERROR. All nine required controls matched. Explicit storage read/write returned 4; explicitly typed storageVoid emitted a valid function with a storage assignment but no call in main. This isolates statement emission independently of captured VarNode scope or DCE. Explicit variable void also failed, with an empty function and missing call, so do not claim this patch fixes that issue.
+
+Hypothesis: FunctionCallNode.generate returns a call expression even for void; StackNode builds its statements with void output and does not append their returned snippets, and its output-node path does not return a void result. A void FunctionCallNode must emit the call as a statement. This experiment uses addLineFlowCode only for a function whose resolved type is void, returning an empty snippet; nonvoid generation remains unchanged. This may affect native wgslFn/glslFn calls as well, so broader testing is mandatory before considering it an acceptable patch. It does not change scope rules or disable DCE. Do not treat this as fixing #35740.
+
+24 cases: 12 positive controls, three additional candidate-specific required cases (explicit typed storage void, repeated calls, nested calls), remaining observations not required to pass. Layout-only void remains an observation because FnNode.call checks explicit nodeType. Tests run on actual GPU compute readback under identified hosted adapter. New repeat/nested control coverage is not yet independently baseline-qualified. A green run is only a targeted experimental gate, not full CI or upstream readiness. No publication.

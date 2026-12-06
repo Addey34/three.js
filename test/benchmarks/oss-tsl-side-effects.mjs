@@ -38,10 +38,14 @@ const tests = {
 	parameterReturn: null,
 	storageWrite: null,
 	storageRead: null,
-	storageVoid: null
+	storageVoid: null,
+	storageVoidTwice: null,
+	storageVoidNested: null,
+	storageVoidInline: null,
+	storageVoidLayoutOnly: null
 };
 
-const expected = { localRepeated: 8, sharedRepeated: 12 };
+const expected = { localRepeated: 8, sharedRepeated: 12, storageVoidTwice: 4 };
 
 function createExpression( name ) {
 	if ( tests[ name ] !== null ) return tests[ name ];
@@ -67,6 +71,28 @@ function createExpression( name ) {
 			return () => {
 				buffer.element( 0 ).assign( 4 );
 				return read();
+			};
+		}
+		if ( name === 'storageVoidTwice' || name === 'storageVoidNested' || name === 'storageVoidInline' || name === 'storageVoidLayoutOnly' ) {
+			const increment = name === 'storageVoidLayoutOnly' ? Fn( () => {
+				buffer.element( 0 ).addAssign( 2 );
+			} ) : Fn( () => {
+				buffer.element( 0 ).addAssign( 2 );
+			}, 'void' );
+			if ( name !== 'storageVoidInline' ) increment.setLayout( { name: 'incrementStorage', type: 'void', inputs: [] } );
+			const outer = Fn( () => {
+				increment();
+				increment();
+			}, 'void' ).setLayout( { name: 'outerStorage', type: 'void', inputs: [] } );
+			return () => {
+				buffer.element( 0 ).assign( 0 );
+				if ( name === 'storageVoidNested' ) {
+					outer();
+				} else {
+					increment();
+					increment();
+				}
+				return buffer.element( 0 );
 			};
 		}
 		if ( name === 'storageVoid' ) {

@@ -17,8 +17,8 @@ const server = createServer(async (req,res) => {
 await new Promise((ok,fail)=>{server.once('error',fail);server.listen(0,'127.0.0.1',ok);});
 const origin='http://127.0.0.1:'+server.address().port;
 const records=[];
-const names=['constant','local','pureLayout','localLayout','inlineCapture','reported','returnValue','localRepeated','sharedRead','propertyWrite','propertyRead','sharedVoid','nestedLayout','sharedRepeated','explicitVoid','inlineVoid','parameterReturn','storageWrite','storageRead','storageVoid'];
-const controls=new Set(['constant','local','pureLayout','localLayout','inlineCapture','returnValue','localRepeated','inlineVoid','parameterReturn']);
+const names=['constant','local','pureLayout','localLayout','inlineCapture','reported','returnValue','localRepeated','sharedRead','propertyWrite','propertyRead','sharedVoid','nestedLayout','sharedRepeated','explicitVoid','inlineVoid','parameterReturn','storageWrite','storageRead','storageVoid','storageVoidTwice','storageVoidNested','storageVoidInline','storageVoidLayoutOnly'];
+const controls=new Set(['constant','local','pureLayout','localLayout','inlineCapture','returnValue','localRepeated','inlineVoid','parameterReturn','storageWrite','storageRead','storageVoidInline']);
 await mkdir('oss-tsl-results',{recursive:true});
 try {
   for(const name of names){
@@ -46,6 +46,10 @@ try {
   }
   assert(records.every(r=>JSON.stringify(r.state.adapter)===JSON.stringify(records[0].state.adapter)),'adapter mismatch');
   console.log('OSS_TSL_CONTROLS_PASS');
+  const required=['storageVoid','storageVoidTwice','storageVoidNested'];
+  const candidateFailures=records.filter(r=>required.includes(r.name)&&r.outcome!=='MATCH');
+  console.log('OSS_TSL_VOID_PROBE '+JSON.stringify({required,failures:candidateFailures.map(r=>({name:r.name,outcome:r.outcome}))}));
+  assert.equal(candidateFailures.length,0,'explicit void call candidate did not meet targeted gate');
   console.log('OSS_TSL_OBSERVATION '+JSON.stringify(records.filter(r=>!controls.has(r.name)).map(r=>({name:r.name,outcome:r.outcome,error:r.state.error,actual:r.state.cases[0]?.actual,gpuErrors:r.state.cases[0]?.gpuErrors}))));
 }finally{
   await writeFile('oss-tsl-results/results.json',JSON.stringify(records,null,2));
