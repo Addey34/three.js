@@ -35,3 +35,7 @@ Stop adding experiments unless a concrete failure or reviewer concern arises. Fu
 ## Final official CI result
 
 All six jobs of run 47615408438 completed successfully at the pinned PR head. All five E2E jobs reported 114 distinct screenshot comparisons each (570 total, 551 displayed 0.0%, 19 displayed 0.1%); no matching explicit retry, restart or device-loss messages were found in the checked logs. Main job and tree-shaking remain green. Bot startup_failure remains separate. No more functional experiments required unless a concrete concern arises. Focused lint of the modified test files remains a final hygiene gate.
+
+## Physical GPU candidate verification
+
+Contributor Windows execution at exact runtime harness 9833780e997991785c894690f73b6e4845c13d68: 18/18 assertions, both actual NVIDIA Blackwell WebGPU (nonfallback) and ANGLE RTX 5070 Ti WebGL2, no errors or skips. Supplied transcript parsed locally; see OSS-TSL-VOID-CONTRIBUTOR-REVIEW.md. Hardware baseline and personal code review remain unconfirmed. No raw personal paths published.
