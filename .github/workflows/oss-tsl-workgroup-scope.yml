@@ -1,13 +1,19 @@
-name: Fork-only TSL workgroup scope cache candidate
+name: Fork-only TSL workgroup cache A-B
 on:
   push:
     branches:
-      - experiment/tsl-workgroup-cache-fix
+      - experiment/tsl-workgroup-cache-ab
 permissions:
   contents: read
 jobs:
   diagnose:
     if: github.repository == 'Addey34/three.js'
+    strategy:
+      fail-fast: false
+      matrix:
+        variant: [baseline, candidate]
+    env:
+      OSS_VARIANT: ${{ matrix.variant }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -19,9 +25,15 @@ jobs:
         with:
           node-version: 26
           cache: npm
-      - name: Verify isolated source changes
+      - name: Select exact source
         run: |
-          test "$(git diff --name-only ac926522cc6c56dbf89c9d914791da28367b4b31 -- src | sort | tr '\n' ' ')" = "src/nodes/core/NodeBuilder.js src/renderers/webgpu/nodes/WGSLNodeBuilder.js "
+          if [ "$OSS_VARIANT" = baseline ]; then
+            git show ac926522cc6c56dbf89c9d914791da28367b4b31:src/nodes/core/NodeBuilder.js > src/nodes/core/NodeBuilder.js
+            git show ac926522cc6c56dbf89c9d914791da28367b4b31:src/renderers/webgpu/nodes/WGSLNodeBuilder.js > src/renderers/webgpu/nodes/WGSLNodeBuilder.js
+            git diff --exit-code ac926522cc6c56dbf89c9d914791da28367b4b31 -- src
+          else
+            git diff --exit-code fa2c78bc2ef84ae59d77a5d483c39f9f7d340d11 -- src
+          fi
           git diff ac926522cc6c56dbf89c9d914791da28367b4b31 --stat -- src
       - run: sudo apt-get update && sudo apt-get install -y mesa-vulkan-drivers xvfb
       - run: npm ci
@@ -29,7 +41,7 @@ jobs:
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: always()
         with:
-          name: tsl-workgroup-cache-candidate
+          name: tsl-workgroup-cache-ab-${{ matrix.variant }}
           path: oss-tsl-scope-results/
           retention-days: 7
           if-no-files-found: warn

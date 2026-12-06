@@ -18,14 +18,26 @@ try{
   console.log('OSS_SCOPE '+JSON.stringify({result,logs}));
   assert.equal(result.error,null);
   assert.deepEqual(result.lost,[]);
-  assert.equal(result.results.length,8);
-  assert.equal(new Set(result.results.map(r=>r.mode+'/'+r.offset)).size,8);
+  assert.equal(result.results.length,16);
+  assert.equal(new Set(result.results.map(r=>r.mode+'/'+r.offset)).size,16);
   for(const r of result.results.filter(r=>r.mode==='inline'))assert.equal(r.outcome,'MATCH',JSON.stringify(r));
   assert(!logs.some(x=>x.type==='pageerror'));
-  for(const r of result.results)assert.equal(r.outcome,'MATCH',JSON.stringify(r));
-  assert.deepEqual(result.gpuErrors,[]);
-  assert.deepEqual(logs,[]);
-  console.log('OSS_SCOPE_CANDIDATE_PASS');
+  const variant=process.env.OSS_VARIANT;
+  assert(['baseline','candidate'].includes(variant));
+  const failures=result.results.filter(r=>r.outcome!=='MATCH');
+  if(variant==='candidate'){
+    assert.equal(failures.length,0,JSON.stringify(failures));
+    assert.deepEqual(result.gpuErrors,[]);
+    assert.deepEqual(logs,[]);
+    assert.equal(result.cacheCounts.dependentBuilds,2,'dependent layout built once per builder');
+  }else{
+    // Atomic caller access registers its declaration, so atomic may already work.
+    assert.deepEqual(failures.map(r=>r.mode+'/'+r.offset).sort(),['dependentCache/11','nestedLayout/11','reusedLayout/11']);
+    for(const r of failures)assert.equal(r.outcome,'GPU_ERROR');
+    assert.equal(result.cacheCounts.dependentBuilds,1);
+  }
+  assert.equal(result.cacheCounts.pureBuilds,1,'pure layout still shared between builders');
+  console.log('OSS_SCOPE_AB_PASS '+JSON.stringify({variant,cacheCounts:result.cacheCounts,failures:failures.map(r=>r.mode+'/'+r.offset)}));
 }finally{
   if(browser)await browser.close();
   await new Promise(ok=>server.close(ok));
