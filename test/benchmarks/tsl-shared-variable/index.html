@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><title>TSL shared variable reproduction</title>
+<script type="module">
+import { WebGPURenderer } from '../../../build/three.webgpu.js';
+import { Fn, float, instancedArray } from '../../../build/three.tsl.js';
+
+window.runProbe = async (mode) => {
+  const renderer = new WebGPURenderer();
+  const result = { mode, expected: 4, actual: null, shaders: [], validation: null, error: null, adapter: null, deviceLost: null };
+  let device, original, scoped = false;
+  const modules = [];
+  try {
+    await renderer.init();
+    if (!renderer.backend.isWebGPUBackend) throw Error('WebGPU required');
+    device = renderer.backend.device;
+    const info = device.adapterInfo;
+    if (!info) throw Error('Missing adapter identity');
+    result.adapter = Object.fromEntries(['vendor','architecture','device','description','isFallbackAdapter'].map(k=>[k,info[k]??null]));
+    device.lost.then(info=>{result.deviceLost=info.reason+': '+info.message;});
+    original = device.createShaderModule;
+    device.createShaderModule = function(descriptor) {
+      const module = original.call(this, descriptor);
+      modules.push({module,code:descriptor.code});
+      return module;
+    };
+    device.pushErrorScope('validation');
+    scoped = true;
+    const value = float(0).toVar('value');
+    const output = instancedArray(1,'float');
+    let kernel;
+    if (mode === 'reported' || mode === 'inline') {
+      // Reproduction adapted from gkjohnson's issue #35740.
+      const setValue = Fn(() => {
+        value.assign(4);
+        return float(0);
+      });
+      if (mode === 'reported') setValue.setLayout({name:'setValue',type:'float',inputs:[]});
+      kernel = Fn(()=>{output.element(0).assign(setValue().add(value));})().compute(1);
+    } else if (mode === 'direct') {
+      kernel = Fn(()=>{value.assign(4);output.element(0).assign(value);})().compute(1);
+    } else if (mode === 'return') {
+      const getValue=Fn(()=>float(4)).setLayout({name:'getValue',type:'float',inputs:[]});
+      kernel=Fn(()=>{output.element(0).assign(getValue());})().compute(1);
+    } else throw Error('Unknown mode');
+    await renderer.computeAsync(kernel);
+    await device.queue.onSubmittedWorkDone();
+    result.validation=(await device.popErrorScope())?.message??null;
+    scoped=false;
+    if (!result.validation) result.actual=Array.from(new Float32Array(await renderer.getArrayBufferAsync(output.value)));
+  } catch(e) { result.error=String(e); }
+  finally {
+    if (scoped) { try {result.validation=(await device.popErrorScope())?.message??null;} catch(e){result.error=(result.error??'')+'; '+String(e);} }
+    for (const {module,code} of modules) {
+      try {const info=await module.getCompilationInfo();result.shaders.push({code,messages:Array.from(info.messages,m=>({type:m.type,message:m.message,lineNum:m.lineNum,linePos:m.linePos}))});}
+      catch(e){result.shaders.push({code,inspectionError:String(e)});}
+    }
+    if (device && original) device.createShaderModule=original;
+    renderer.dispose();
+  }
+  return result;
+};
+</script></html>
