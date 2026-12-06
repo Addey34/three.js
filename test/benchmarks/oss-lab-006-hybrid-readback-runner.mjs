@@ -2,14 +2,18 @@ import assert from 'node:assert/strict';
 import {mkdir,writeFile} from 'node:fs/promises';
 import {createServer} from '../../utils/server.js';
 import puppeteer from 'puppeteer';
-const server=createServer();let browser,result=null;const logs=[];
+const hardware=process.argv.includes('--hardware');
+const expectedVendor=process.argv.find(a=>a.startsWith('--expect-vendor='))?.split('=')[1]??'';
+const query=hardware?'?hardware=1&vendor='+encodeURIComponent(expectedVendor):'';
+const server=createServer();let browser,result=null,environment=null;const logs=[];
 await new Promise((ok,fail)=>{server.once('error',fail);server.listen(0,'127.0.0.1',ok);});
 try{
- browser=await puppeteer.launch({headless:false,args:['--enable-unsafe-webgpu','--enable-features=Vulkan','--disable-vulkan-surface','--ignore-gpu-blocklist','--disable-gpu-driver-bug-workarounds','--disable-gpu-watchdog','--no-sandbox']});
+ browser=await puppeteer.launch({headless:false,args:hardware?[]:['--enable-unsafe-webgpu','--enable-features=Vulkan','--disable-vulkan-surface','--ignore-gpu-blocklist','--disable-gpu-driver-bug-workarounds','--disable-gpu-watchdog','--no-sandbox']});
+ if(hardware){const session=await browser.target().createCDPSession();try{environment={browser:await browser.version(),system:await session.send('SystemInfo.getInfo')};}finally{await session.detach();}}
  const page=await browser.newPage();page.on('pageerror',e=>logs.push(String(e)));page.on('console',m=>{if(m.type()==='error')logs.push(m.text());});
- await page.goto('http://127.0.0.1:'+server.address().port+'/test/benchmarks/oss-lab-006-hybrid-readback.html',{waitUntil:'load',timeout:60000});
+ await page.goto('http://127.0.0.1:'+server.address().port+'/test/benchmarks/oss-lab-006-hybrid-readback.html'+query,{waitUntil:'load',timeout:60000});
  await page.waitForFunction(()=>window.ossLab006?.ready,{timeout:120000});
  result=await page.evaluate(()=>window.ossLab006);
  assert.equal(result.error,null);assert.deepEqual(result.errors,[]);assert.deepEqual(logs,[]);assert.equal(result.cases.length,68);
  console.log('OSS_LAB006_HYBRID_READBACK_PASS '+JSON.stringify(result));
-}finally{await mkdir('oss-lab006-hybrid-readback-results',{recursive:true});await writeFile('oss-lab006-hybrid-readback-results/native.json',JSON.stringify({result,logs},null,2));if(browser)await browser.close();await new Promise(ok=>server.close(ok));}
+}finally{await mkdir('oss-lab006-hybrid-readback-results',{recursive:true});await writeFile('oss-lab006-hybrid-readback-results/native.json',JSON.stringify({result,logs,environment},null,2));if(browser)await browser.close();await new Promise(ok=>server.close(ok));}

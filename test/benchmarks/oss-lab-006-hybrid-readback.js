@@ -1,10 +1,10 @@
 import {cases,fixture,runUpdate,implementations,record} from './oss-lab-006-fixtures.js';
 import V3 from '../../src/renderers/webgpu/utils/WebGPUAttributeUtils.lab006-v3.js';
 import V4 from '../../src/renderers/webgpu/utils/WebGPUAttributeUtils.lab006-v4.js';
+import {requireHardware} from './oss-lab-006-hardware-gate.js';
 const state=window.ossLab006={ready:false,error:null,adapter:null,errors:[],cases:[]};
 async function run(){
- const adapter=await navigator.gpu?.requestAdapter();if(!adapter)throw Error('Native WebGPU required');const device=await adapter.requestDevice();
- state.adapter=Object.fromEntries(['vendor','architecture','device','description','isFallbackAdapter'].map(k=>[k,adapter.info?.[k]??null]));
+ const adapter=await navigator.gpu?.requestAdapter();if(!adapter)throw Error('Native WebGPU required');state.adapter=requireHardware(adapter);const device=await adapter.requestDevice();
  device.addEventListener('uncapturederror',e=>state.errors.push(e.error.message));
  async function gpu(c,Impl){
   const f=fixture(c),buffer=device.createBuffer({size:f.size,usage:f.usage,mappedAtCreation:true});
