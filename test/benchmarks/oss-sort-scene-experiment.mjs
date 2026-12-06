@@ -1,0 +1,143 @@
+// Fork-only experiment. Not intended for an upstream pull request.
+import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
+import { cp, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { createServer } from 'node:http';
+import { tmpdir } from 'node:os';
+import { join, resolve, sep } from 'node:path';
+import { gzipSync } from 'node:zlib';
+import puppeteer from 'puppeteer';
+
+const ref = 'ac926522cc6c56dbf89c9d914791da28367b4b31';
+const candidateRef = 'f4210a04afaa36ae22bba2c64fa9fa947d4ed60d';
+const file = 'src/renderers/common/RenderList.js';
+const original = execFileSync('git', ['show', ref + ':' + file], { encoding: 'utf8' });
+const candidate = await readFile(file, 'utf8');
+assert.equal(candidate, execFileSync('git', ['show', candidateRef + ':' + file], { encoding: 'utf8' }));
+assert.equal(original.split('return a.z - b.z;').length, 2);
+assert.equal(candidate, original.replace('return a.z - b.z;', 'return a.z < b.z ? - 1 : a.z > b.z ? 1 : a.z - b.z;'));
+
+const root = await mkdtemp(join(tmpdir(), 'oss-sort-'));
+const out = resolve('oss-benchmark-results');
+await mkdir(out, { recursive: true });
+const results = [];
+let server;
+try {
+  for (const [mode, source] of [['baseline', original], ['candidate', candidate]]) {
+    await writeFile(file, source);
+    execFileSync('npm', ['run', 'build'], { stdio: 'inherit' });
+    await cp('build', join(root, mode), { recursive: true });
+  }
+  await writeFile(file, candidate);
+  server = createServer(async (req, res) => {
+    try {
+      const url = new URL(req.url, 'http://127.0.0.1');
+      if (url.pathname === '/') {
+        res.writeHead(200, { 'Content-Type': 'text/html' });
+        res.end('<!doctype html><meta charset="utf-8"><title>Sort benchmark</title>');
+        return;
+      }
+      const path = resolve(root, '.' + url.pathname);
+      if (!path.startsWith(root + sep) || !path.endsWith('.js')) { res.writeHead(404); res.end(); return; }
+      const data = await readFile(path);
+      res.writeHead(200, { 'Content-Type': 'text/javascript', 'Cache-Control': 'no-store' });
+      res.end(data);
+    } catch { res.writeHead(404); res.end(); }
+  });
+  await new Promise((ok, fail) => { server.once('error', fail); server.listen(0, '127.0.0.1', ok); });
+  const origin = 'http://127.0.0.1:' + server.address().port;
+  const order = ['baseline', 'candidate', 'candidate', 'baseline'];
+  for (const [index, mode] of order.entries()) {
+    const browser = await puppeteer.launch({
+      headless: false,
+      args: ['--enable-unsafe-webgpu', '--enable-features=Vulkan', '--disable-vulkan-surface', '--ignore-gpu-blocklist', '--disable-gpu-driver-bug-workarounds', '--disable-gpu-watchdog', '--no-sandbox'],
+      env: { ...process.env, VK_DRIVER_FILES: '/usr/share/vulkan/icd.d/lvp_icd.x86_64.json' },
+      defaultViewport: { width: 640, height: 360 }
+    });
+    try {
+      const page = await browser.newPage();
+      const pageErrors = [];
+      page.on('pageerror', e => pageErrors.push(String(e)));
+      await page.goto(origin, { waitUntil: 'load' });
+      const metadata = await page.evaluate(async (mode) => {
+        const THREE = await import('/' + mode + '/three.webgpu.js');
+        const renderer = new THREE.WebGPURenderer({ antialias: false });
+        renderer.setPixelRatio(1);
+        renderer.setSize(320, 180);
+        document.body.appendChild(renderer.domElement);
+        await renderer.init();
+        if (!renderer.backend.isWebGPUBackend) throw Error('WebGPU fallback: benchmark invalid');
+        const scene = new THREE.Scene();
+        const camera = new THREE.PerspectiveCamera(50, 320 / 180, 0.1, 200);
+        const geometry = new THREE.BoxGeometry(0.65, 0.65, 0.65);
+        const material = new THREE.MeshBasicMaterial({ color: 0x4488cc });
+        let seed = 123456789;
+        const random = () => { seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0; return seed / 4294967296; };
+        for (let i = 0; i < 1000; i++) {
+          const mesh = new THREE.Mesh(geometry, material);
+          mesh.position.set((random() - 0.5) * 24, (random() - 0.5) * 24, (random() - 0.5) * 24);
+          mesh.frustumCulled = false;
+          scene.add(mesh);
+        }
+        let frame = 0;
+        const tick = async () => {
+          await new Promise(resolve => requestAnimationFrame(resolve));
+          const angle = frame++ * 0.009;
+          camera.position.set(Math.sin(angle) * 48, 10, Math.cos(angle) * 48);
+          camera.lookAt(0, 0, 0);
+          const t = performance.now();
+          renderer.render(scene, camera);
+          return performance.now() - t;
+        };
+        for (let i = 0; i < 60; i++) await tick();
+        await renderer.backend.device.queue.onSubmittedWorkDone();
+        const count = renderer.info.render.drawCalls;
+        if (!(count >= 1000)) throw Error('Unexpected draw-call count: ' + count);
+        window.runSortExperiment = async () => {
+          const frames = 180, times = new Float64Array(frames);
+          performance.mark('oss-sort-start');
+          const start = performance.now();
+          for (let i = 0; i < frames; i++) times[i] = await tick();
+          const elapsedMs = performance.now() - start;
+          performance.mark('oss-sort-end');
+          await renderer.backend.device.queue.onSubmittedWorkDone();
+          return { frames, elapsedMs, submissionMs: Array.from(times), drawCalls: renderer.info.render.drawCalls };
+        };
+        return { revision: THREE.REVISION, backend: 'WebGPU', userAgent: navigator.userAgent, drawCalls: count };
+      }, mode);
+      const tracePath = join(out, String(index) + '-' + mode + '.json');
+      await page.tracing.start({ path: tracePath, categories: ['devtools.timeline', 'v8', 'blink.user_timing'] });
+      let sample;
+      try { sample = await page.evaluate(() => window.runSortExperiment()); }
+      finally { await page.tracing.stop(); }
+      assert.equal(pageErrors.length, 0, pageErrors.join('\n'));
+      assert(sample.drawCalls >= 1000);
+      const bytes = await readFile(tracePath);
+      const trace = JSON.parse(bytes.toString('utf8'));
+      const events = trace.traceEvents;
+      const starts = events.filter(e => e.name === 'oss-sort-start');
+      const ends = events.filter(e => e.name === 'oss-sort-end');
+      assert.equal(starts.length, 1);
+      assert.equal(ends.length, 1);
+      const a = starts[0], b = ends[0];
+      assert(a.pid === b.pid && a.tid === b.tid && a.ts < b.ts);
+      const gc = {};
+      for (const name of ['MinorGC', 'MajorGC']) {
+        const relevant = events.filter(e => e.name === name && e.ph === 'X' && e.pid === a.pid && e.tid === a.tid && e.ts >= a.ts && e.ts < b.ts);
+        gc[name] = { count: relevant.length, durationMs: relevant.reduce((s, e) => s + (e.dur || 0), 0) / 1000 };
+      }
+      const sorted = sample.submissionMs.slice().sort((a,b) => a-b);
+      const result = { mode, index, metadata, ...sample, medianSubmissionMs: (sorted[89] + sorted[90]) / 2, gc };
+      results.push(result);
+      await writeFile(tracePath + '.gz', gzipSync(bytes));
+      await rm(tracePath);
+      await writeFile(join(out, 'results.json'), JSON.stringify({ ref, candidateRef, environment: 'GitHub-hosted software Vulkan', results }, null, 2));
+      console.log(JSON.stringify({ mode, index, frames: sample.frames, elapsedMs: sample.elapsedMs, drawCalls: sample.drawCalls, medianSubmissionMs: result.medianSubmissionMs, gc, metadata }));
+    } finally { await browser.close(); }
+  }
+  assert.equal(results.length, 4);
+} finally {
+  await writeFile(file, candidate);
+  if (server) await new Promise(resolve => server.close(resolve));
+  await rm(root, { recursive: true, force: true });
+}
