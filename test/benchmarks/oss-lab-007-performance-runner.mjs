@@ -20,7 +20,7 @@ const hash=data=>createHash('sha256').update(data).digest('hex');
 const canonical=execFileSync('git',['show',reference+':'+source]),current=await readFile(source);
 const originalBytes=execFileSync('git',['show',original+':'+source]);
 assert.equal(git('rev-parse','HEAD:src'),git('rev-parse',reference+':src'),'Engine subtree mismatch');
-assert.equal(git('diff','--name-only','HEAD','--','src'),'Tracked engine changes');
+assert.equal(git('diff','--name-only','HEAD','--','src'),'','Tracked engine changes');
 const normalized=Buffer.from(current.toString('utf8').replace(/\r\n/g,'\n'));
 assert(current.equals(canonical)||normalized.equals(canonical),'Candidate differs beyond CRLF');
 try{await writeFile(baseline,originalBytes,{flag:'wx'});}catch(e){if(e.code!=='EEXIST')throw e;}
