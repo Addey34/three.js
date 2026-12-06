@@ -1,11 +1,6 @@
 name: Fork-only combined contribution review
 on:
-  push:
-    branches:
-      - experiment/oss-three-integration-review
-    paths:
-      - '.github/workflows/oss-integration-review.yml'
-      - 'test/benchmarks/oss-integration-review*'
+  workflow_dispatch:
 permissions:
   contents: read
 jobs:
