@@ -29,7 +29,7 @@ jobs:
       - run: xvfb-run -a node test/benchmarks/oss-sort-repro-smoke.mjs
       - name: Lint exact optional QUnit test
         run: |
-          git fetch --depth=1 origin 3832e29b0bb5df390cb2fad060d773d23a350bac
+          git fetch --depth=1 origin 83c8c40b6501eb73e0439766f1d8fcf1c4c33138
           git show FETCH_HEAD:test/unit/src/renderers/common/RenderList.tests.js > test/unit/src/renderers/common/RenderList.tests.js
           git show FETCH_HEAD:test/unit/three.source.unit.js > test/unit/three.source.unit.js
           npx --no-install eslint test/unit/src/renderers/common/RenderList.tests.js test/unit/three.source.unit.js
