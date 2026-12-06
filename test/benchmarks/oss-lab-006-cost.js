@@ -15,7 +15,7 @@ export async function measure(device=null){
  const native=device!==null,iterations=native?96:2000,warmup=native?32:1000,report={native,iterations,warmup,scenarios:[]};
  for(const c of scenarios){
   const exp=expected(c);
-  const buffer=native?device.createBuffer({size:length*4,usage}):{usage};
+  const buffer=native?device.createBuffer({size:length*4,usage}):{usage,size:length*4};
   try{
    const array=new Float32Array(length);array.fill(1.25);
    const attr=new BufferAttribute(array,1);

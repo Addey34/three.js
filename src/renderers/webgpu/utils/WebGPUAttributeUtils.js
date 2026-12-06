@@ -111,6 +111,8 @@ function writeBufferAligned( device, buffer, array, start, count ) {
 function coalesceUpdateRanges( ranges, length ) {
 
 	let sorted = true;
+	let overlaps = false;
+	let previousEnd = 0;
 
 	for ( let i = 0; i < ranges.length; i ++ ) {
 
@@ -118,9 +120,19 @@ function coalesceUpdateRanges( ranges, length ) {
 
 		if ( ! Number.isSafeInteger( start ) || ! Number.isSafeInteger( count ) || start < 0 || count <= 0 || start > length - count ) return ranges;
 
-		if ( i > 0 && start < ranges[ i - 1 ].start ) sorted = false;
+		if ( i > 0 ) {
+
+			if ( start < ranges[ i - 1 ].start ) sorted = false;
+			if ( start <= previousEnd ) overlaps = true;
+
+		}
+
+		previousEnd = Math.max( previousEnd, start + count );
 
 	}
+
+	// Ordered, disjoint ranges need neither a sort nor a second pass.
+	if ( sorted && overlaps === false ) return ranges;
 
 	const ordered = sorted ? ranges : ranges.slice().sort( ( a, b ) => a.start - b.start );
 	let merged = null;
@@ -355,7 +367,7 @@ class WebGPUAttributeUtils {
 			bufferAttribute.isStorageBufferAttribute !== true && bufferAttribute.isStorageInstancedBufferAttribute !== true &&
 			( buffer.usage & ( GPUBufferUsage.VERTEX | GPUBufferUsage.STORAGE | GPUBufferUsage.INDIRECT | GPUBufferUsage.INDEX ) ) === GPUBufferUsage.VERTEX &&
 			( array instanceof Float32Array || array instanceof Uint32Array || array instanceof Int32Array ) &&
-			array.buffer instanceof ArrayBuffer && array.buffer.resizable !== true ) {
+			array.buffer instanceof ArrayBuffer && array.buffer.resizable !== true && array.byteLength <= buffer.size ) {
 
 			updateRanges = coalesceUpdateRanges( updateRanges, array.length );
 

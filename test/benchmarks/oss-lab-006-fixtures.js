@@ -63,7 +63,7 @@ export function runUpdate(Impl,f,buffer,queue){
 export const implementations={Baseline,Candidate};
 export function record(c,Impl){
  const f=fixture(c),output=new Uint8Array(f.size).fill(165),trace=[];let error=null;
- const buffer={usage:f.usage};
+ const buffer={usage:f.usage,size:f.size};
  try{runUpdate(Impl,f,buffer,{writeBuffer(_buffer,offset,array,start=0,count=array.length-start){
   trace.push({offset,start,count,bytes:count*array.BYTES_PER_ELEMENT});
   if(!Number.isInteger(start)||!Number.isInteger(count)||!Number.isInteger(offset)||start<0||count<0||start+count>array.length||offset<0||offset+count*array.BYTES_PER_ELEMENT>output.length)throw Error('invalid range');
