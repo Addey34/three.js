@@ -30,6 +30,7 @@ try{
    assert.equal(r.views.length,4);assert.equal(new Set(r.views.map(v=>v.view)).size,4);
    const full=r.views.find(v=>v.view==='full'),back=r.views.find(v=>v.view==='return');
    assert.deepEqual(full.before,back.before);
+   for(const name of ['zoomA','zoomB'])assert.notEqual(r.views.find(v=>v.view===name).before.hash,full.before.hash,'Camera zoom must change the witness');
    for(const v of r.views){
      assert(v.before.red>0);assert.deepEqual(v.before,v.after);
      if(reference.has(v.view))assert.deepEqual(v.before,reference.get(v.view),r.mode+' '+v.view);
