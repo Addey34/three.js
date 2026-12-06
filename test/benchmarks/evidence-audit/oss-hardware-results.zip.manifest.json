@@ -1,0 +1,52 @@
+{
+  "sha256": "ef43a8fc7d4c07be12b03fa940572ff7109f7847f0c0facc11a2082b03dc1c40",
+  "ref": "ac926522cc6c56dbf89c9d914791da28367b4b31",
+  "candidateRef": "f4210a04afaa36ae22bba2c64fa9fa947d4ed60d",
+  "experimentRef": "56202abbee1f3de962cb55cf72c93d0c5ce0ca62",
+  "frames": 600,
+  "samplingInterval": 8192,
+  "revision": "188dev",
+  "userAgent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36",
+  "adapter": {
+    "vendor": "nvidia",
+    "architecture": "blackwell",
+    "device": "",
+    "description": "",
+    "isFallbackAdapter": false
+  },
+  "scenarios": [
+    {
+      "name": "standard-dynamic",
+      "objects": 1000,
+      "dynamic": true,
+      "order": [
+        "baseline",
+        "candidate",
+        "candidate",
+        "baseline"
+      ]
+    },
+    {
+      "name": "large-static",
+      "objects": 3000,
+      "dynamic": false,
+      "order": [
+        "candidate",
+        "baseline",
+        "baseline",
+        "candidate"
+      ]
+    },
+    {
+      "name": "large-dynamic",
+      "objects": 3000,
+      "dynamic": true,
+      "order": [
+        "baseline",
+        "candidate",
+        "candidate",
+        "baseline"
+      ]
+    }
+  ]
+}

@@ -1,0 +1,48 @@
+{
+  "sha256": "c091b70b9792da8be67892f404a1f51f43e9344df2ad25daf036fb577d791eba",
+  "ref": "ac926522cc6c56dbf89c9d914791da28367b4b31",
+  "candidateRef": "f4210a04afaa36ae22bba2c64fa9fa947d4ed60d",
+  "experimentRef": null,
+  "frames": 240,
+  "samplingInterval": 8192,
+  "revision": "188dev",
+  "userAgent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36",
+  "adapter": null,
+  "scenarios": [
+    {
+      "name": "small-dynamic",
+      "objects": 100,
+      "dynamic": true,
+      "order": [
+        "baseline",
+        "candidate",
+        "candidate",
+        "baseline"
+      ]
+    },
+    {
+      "name": "standard-dynamic",
+      "objects": 1000,
+      "dynamic": true,
+      "order": [
+        "baseline",
+        "candidate",
+        "candidate",
+        "baseline",
+        "baseline",
+        "candidate"
+      ]
+    },
+    {
+      "name": "large-static",
+      "objects": 3000,
+      "dynamic": false,
+      "order": [
+        "candidate",
+        "baseline",
+        "baseline",
+        "candidate"
+      ]
+    }
+  ]
+}
