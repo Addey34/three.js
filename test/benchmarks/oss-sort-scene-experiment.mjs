@@ -46,8 +46,13 @@ try {
   });
   await new Promise((ok, fail) => { server.once('error', fail); server.listen(0, '127.0.0.1', ok); });
   const origin = 'http://127.0.0.1:' + server.address().port;
-  const order = ['baseline', 'candidate', 'candidate', 'baseline', 'candidate', 'baseline', 'baseline', 'candidate'];
-  for (const [index, mode] of order.entries()) {
+  const scenarios = [
+    { name: 'small-dynamic', objects: 100, dynamic: true, order: ['baseline','candidate','candidate','baseline'] },
+    { name: 'standard-dynamic', objects: 1000, dynamic: true, order: ['baseline','candidate','candidate','baseline','baseline','candidate'] },
+    { name: 'large-static', objects: 3000, dynamic: false, order: ['candidate','baseline','baseline','candidate'] }
+  ];
+  const order = scenarios.flatMap(({order,...scenario}) => order.map(mode => ({mode,scenario})));
+  for (const [index, {mode,scenario}] of order.entries()) {
     const browser = await puppeteer.launch({
       headless: false,
       args: ['--enable-unsafe-webgpu', '--enable-features=Vulkan', '--disable-vulkan-surface', '--ignore-gpu-blocklist', '--disable-gpu-driver-bug-workarounds', '--disable-gpu-watchdog', '--no-sandbox'],
@@ -59,7 +64,7 @@ try {
       const pageErrors = [];
       page.on('pageerror', e => pageErrors.push(String(e)));
       await page.goto(origin, { waitUntil: 'load' });
-      const metadata = await page.evaluate(async (mode) => {
+      const metadata = await page.evaluate(async ({mode,scenario}) => {
         const THREE = await import('/' + mode + '/three.webgpu.js');
         const renderer = new THREE.WebGPURenderer({ antialias: false });
         renderer.setPixelRatio(1);
@@ -73,7 +78,7 @@ try {
         const material = new THREE.MeshBasicMaterial({ color: 0x4488cc });
         let seed = 123456789;
         const random = () => { seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0; return seed / 4294967296; };
-        for (let i = 0; i < 1000; i++) {
+        for (let i = 0; i < scenario.objects; i++) {
           const mesh = new THREE.Mesh(geometry, material);
           mesh.position.set((random() - 0.5) * 24, (random() - 0.5) * 24, (random() - 0.5) * 24);
           mesh.frustumCulled = false;
@@ -85,7 +90,8 @@ try {
         let minTriangles = Infinity, maxTriangles = 0;
         const tick = async () => {
           await new Promise(resolve => requestAnimationFrame(resolve));
-          const angle = frame++ * 0.009;
+          const angle = scenario.dynamic ? frame * 0.009 : 0.5;
+          frame++;
           camera.position.set(Math.sin(angle) * 48, 10, Math.cos(angle) * 48);
           camera.lookAt(0, 0, 0);
           renderer.info.reset();
@@ -93,7 +99,7 @@ try {
           renderer.render(scene, camera);
           const submissionMs = performance.now() - t;
           const { drawCalls, triangles, frameCalls } = renderer.info.render;
-          if (drawCalls < 1000 || triangles < 12000 || frameCalls < 1) {
+          if (drawCalls < scenario.objects || triangles < scenario.objects * 12 || frameCalls < 1) {
             throw Error('Invalid frame ' + frame + ': ' + JSON.stringify({ drawCalls, triangles, frameCalls }));
           }
           minDrawCalls = Math.min(minDrawCalls, drawCalls);
@@ -105,29 +111,30 @@ try {
         for (let i = 0; i < 120; i++) await tick();
         await renderer.backend.device.queue.onSubmittedWorkDone();
         const count = renderer.info.render.drawCalls;
-        if (!(count >= 1000)) throw Error('Unexpected draw-call count: ' + count);
-        window.runSortExperiment = async () => {
-          const frames = 600, times = new Float64Array(frames);
+        if (!(count >= scenario.objects)) throw Error('Unexpected draw-call count: ' + count);
+        window.runSortExperiment = async (label) => {
+          const frames = 240, times = new Float64Array(frames);
+          frame = 120;
           minDrawCalls = Infinity; maxDrawCalls = 0;
           minTriangles = Infinity; maxTriangles = 0;
-          performance.mark('oss-sort-start');
+          performance.mark(label + '-start');
           const start = performance.now();
           for (let i = 0; i < frames; i++) times[i] = await tick();
           const elapsedMs = performance.now() - start;
-          performance.mark('oss-sort-end');
+          performance.mark(label + '-end');
           await renderer.backend.device.queue.onSubmittedWorkDone();
           return { frames, elapsedMs, submissionMs: Array.from(times), drawCalls: minDrawCalls, maxDrawCalls, minTriangles, maxTriangles };
         };
         return { revision: THREE.REVISION, backend: 'WebGPU', userAgent: navigator.userAgent, drawCalls: count };
-      }, mode);
+      }, {mode,scenario});
       const tracePath = join(out, String(index) + '-' + mode + '.json');
       await page.tracing.start({ path: tracePath, categories: ['devtools.timeline', 'v8', 'blink.user_timing'] });
       let sample;
-      try { sample = await page.evaluate(() => window.runSortExperiment()); }
+      try { sample = await page.evaluate(() => window.runSortExperiment('oss-sort')); }
       finally { await page.tracing.stop(); }
       assert.equal(pageErrors.length, 0, pageErrors.join('\n'));
-      assert(sample.drawCalls >= 1000 && sample.minTriangles >= 12000);
-      assert.equal(sample.submissionMs.length, 600);
+      assert(sample.drawCalls >= scenario.objects && sample.minTriangles >= scenario.objects * 12);
+      assert.equal(sample.submissionMs.length, 240);
       assert(sample.submissionMs.every(t => Number.isFinite(t) && t >= 0));
       console.log(JSON.stringify({ mode, index, frameValidation: { minDrawCalls: sample.drawCalls, maxDrawCalls: sample.maxDrawCalls, minTriangles: sample.minTriangles, maxTriangles: sample.maxTriangles }, elapsedMs: sample.elapsedMs }));
       const bytes = await readFile(tracePath);
@@ -145,47 +152,91 @@ try {
         const relevant = events.filter(e => e.name === name && e.ph === 'X' && e.pid === a.pid && e.tid === a.tid && e.ts >= a.ts && e.ts < b.ts);
         gc[name] = { count: relevant.length, durationMs: relevant.reduce((s, e) => s + (e.dur || 0), 0) / 1000 };
       }
+      // Profile allocations in a separate phase, not during the timing trace.
+      const client = await page.createCDPSession();
+      await client.send('HeapProfiler.enable');
+      const samplingInterval = 8192;
+      await client.send('HeapProfiler.startSampling', {
+        samplingInterval,
+        includeObjectsCollectedByMajorGC: true,
+        includeObjectsCollectedByMinorGC: true
+      });
+      let profile, profileSample;
+      try { profileSample = await page.evaluate(() => window.runSortExperiment('oss-heap')); }
+      finally { ({profile} = await client.send('HeapProfiler.stopSampling')); await client.detach(); }
+      assert.equal(profileSample.drawCalls, sample.drawCalls);
+      assert.equal(profileSample.maxDrawCalls, sample.maxDrawCalls);
+      assert.equal(profileSample.minTriangles, sample.minTriangles);
+      assert.equal(profileSample.maxTriangles, sample.maxTriangles);
+      assert.equal(pageErrors.length, 0, pageErrors.join('\n'));
+      const profileNodes = [];
+      let totalEstimatedBytes = 0, comparatorSelfBytes = 0, comparatorInclusiveBytes = 0, sortInclusiveBytes = 0;
+      let comparatorNodes = 0, sortNodes = 0;
+      function visit(node, inComparator = false, inSort = false) {
+        const { functionName, url, lineNumber } = node.callFrame;
+        const engine = url.endsWith('/' + mode + '/three.webgpu.js');
+        const comparator = engine && functionName === 'painterSortStable';
+        const sort = engine && functionName === 'sort';
+        if (comparator) comparatorNodes++;
+        if (sort) sortNodes++;
+        const size = node.selfSize;
+        assert(Number.isFinite(size) && size >= 0);
+        totalEstimatedBytes += size;
+        if (comparator) comparatorSelfBytes += size;
+        if (comparator || inComparator) comparatorInclusiveBytes += size;
+        if (sort || inSort) sortInclusiveBytes += size;
+        if (size > 0) profileNodes.push({functionName,url,lineNumber,selfSize:size});
+        for (const child of node.children || []) visit(child, inComparator || comparator, inSort || sort);
+      }
+      visit(profile.head);
+      assert(totalEstimatedBytes > 0 && profile.samples.length > 0, 'Empty allocation profile');
+      const allocation = { samplingInterval, frames: profileSample.frames, sampleCount: profile.samples.length,
+        totalEstimatedBytes, comparatorSelfBytes, comparatorInclusiveBytes, sortInclusiveBytes, comparatorNodes, sortNodes,
+        topSelfNodes: profileNodes.sort((a,b)=>b.selfSize-a.selfSize).slice(0,12) };
+      await writeFile(join(out, String(index)+'-'+mode+'.heapprofile.json.gz'), gzipSync(JSON.stringify(profile)));
       const sorted = sample.submissionMs.slice().sort((a,b) => a-b);
       const mid = sorted.length / 2;
-      const result = { mode, index, metadata, ...sample, medianSubmissionMs: (sorted[mid - 1] + sorted[mid]) / 2, p95SubmissionMs: sorted[Math.ceil(sorted.length * 0.95) - 1], gc };
+      const result = { mode, index, scenario, metadata, ...sample, allocation, medianSubmissionMs: (sorted[mid - 1] + sorted[mid]) / 2, p95SubmissionMs: sorted[Math.ceil(sorted.length * 0.95) - 1], gc };
       results.push(result);
       await writeFile(tracePath + '.gz', gzipSync(bytes));
       await rm(tracePath);
       await writeFile(join(out, 'results.json'), JSON.stringify({ ref, candidateRef, environment: 'GitHub-hosted software Vulkan', results }, null, 2));
-      console.log(JSON.stringify({ mode, index, frames: sample.frames, elapsedMs: sample.elapsedMs, drawCalls: sample.drawCalls, maxDrawCalls: sample.maxDrawCalls, minTriangles: sample.minTriangles, maxTriangles: sample.maxTriangles, medianSubmissionMs: result.medianSubmissionMs, p95SubmissionMs: result.p95SubmissionMs, gc, metadata }));
+      console.log('OSS_SORT_RUN ' + JSON.stringify({ mode, index, scenario, frames: sample.frames, elapsedMs: sample.elapsedMs, drawCalls: sample.drawCalls, maxDrawCalls: sample.maxDrawCalls, minTriangles: sample.minTriangles, maxTriangles: sample.maxTriangles, medianSubmissionMs: result.medianSubmissionMs, p95SubmissionMs: result.p95SubmissionMs, gc, allocation, metadata }));
     } finally { await browser.close(); }
   }
   assert.equal(results.length, order.length);
-  for (const result of results) {
-    assert.equal(result.drawCalls, results[0].drawCalls);
-    assert.equal(result.maxDrawCalls, results[0].maxDrawCalls);
-    assert.equal(result.minTriangles, results[0].minTriangles);
-    assert.equal(result.maxTriangles, results[0].maxTriangles);
-  }
   const median = values => {
-    const a = values.slice().sort((x,y) => x-y);
-    return (a[(a.length - 1) >> 1] + a[a.length >> 1]) / 2;
+    const a=values.slice().sort((x,y)=>x-y);
+    return (a[(a.length-1)>>1]+a[a.length>>1])/2;
   };
-  const summary = Object.fromEntries(['baseline','candidate'].map(mode => {
-    const rows = results.filter(r => r.mode === mode);
-    return [mode, { runs: rows.length, frames: rows.reduce((n,r) => n+r.frames,0),
-      medianOfRunMedians: median(rows.map(r=>r.medianSubmissionMs)),
-      medianOfRunP95: median(rows.map(r=>r.p95SubmissionMs)),
-      totalElapsedMs: rows.reduce((n,r)=>n+r.elapsedMs,0),
-      minorGC: rows.reduce((n,r)=>n+r.gc.MinorGC.count,0),
-      minorGCMs: rows.reduce((n,r)=>n+r.gc.MinorGC.durationMs,0),
-      majorGC: rows.reduce((n,r)=>n+r.gc.MajorGC.count,0),
-      majorGCMs: rows.reduce((n,r)=>n+r.gc.MajorGC.durationMs,0) }];
-  }));
-  const paired = [];
-  for (let i=0;i<results.length;i+=2) {
-    const a=[results[i],results[i+1]].find(r=>r.mode==='baseline');
-    const b=[results[i],results[i+1]].find(r=>r.mode==='candidate');
-    paired.push({ pair:i/2+1, baselineMedianMs:a.medianSubmissionMs, candidateMedianMs:b.medianSubmissionMs,
-      deltaPercent:100*(b.medianSubmissionMs/a.medianSubmissionMs-1) });
+  const summary = {};
+  for (const scenario of scenarios) {
+    const rows = results.filter(r=>r.scenario.name===scenario.name);
+    for (const r of rows) {
+      for (const key of ['drawCalls','maxDrawCalls','minTriangles','maxTriangles']) assert.equal(r[key],rows[0][key]);
+    }
+    const group = {};
+    for (const mode of ['baseline','candidate']) {
+      const runs=rows.filter(r=>r.mode===mode);
+      group[mode] = {
+        runs:runs.length, frames:runs.reduce((n,r)=>n+r.frames,0),
+        medianOfRunMedians:median(runs.map(r=>r.medianSubmissionMs)),
+        runMedianRange:[Math.min(...runs.map(r=>r.medianSubmissionMs)),Math.max(...runs.map(r=>r.medianSubmissionMs))],
+        medianOfRunP95:median(runs.map(r=>r.p95SubmissionMs)),
+        totalElapsedMs:runs.reduce((n,r)=>n+r.elapsedMs,0),
+        minorGC:runs.reduce((n,r)=>n+r.gc.MinorGC.count,0),
+        majorGC:runs.reduce((n,r)=>n+r.gc.MajorGC.count,0),
+        medianTotalEstimatedBytesPerFrame:median(runs.map(r=>r.allocation.totalEstimatedBytes/r.allocation.frames)),
+        medianComparatorEstimatedBytesPerFrame:median(runs.map(r=>r.allocation.comparatorInclusiveBytes/r.allocation.frames)),
+        medianSortEstimatedBytesPerFrame:median(runs.map(r=>r.allocation.sortInclusiveBytes/r.allocation.frames)),
+        comparatorNodes:runs.map(r=>r.allocation.comparatorNodes),
+        sortNodes:runs.map(r=>r.allocation.sortNodes)
+      };
+    }
+    summary[scenario.name]=group;
   }
-  console.log('OSS_SORT_SUMMARY ' + JSON.stringify({ summary, paired }));
-  await writeFile(join(out,'summary.json'),JSON.stringify({summary,paired},null,2));
+  console.log('OSS_SORT_V4_SUMMARY '+JSON.stringify(summary));
+  await writeFile(join(out,'summary.json'),JSON.stringify(summary,null,2));
 } finally {
   await writeFile(file, candidate);
   if (server) await new Promise(resolve => server.close(resolve));
