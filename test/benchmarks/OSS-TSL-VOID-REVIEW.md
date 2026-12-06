@@ -39,3 +39,7 @@ All six jobs of run 47615408438 completed successfully at the pinned PR head. Al
 ## Physical GPU candidate verification
 
 Contributor Windows execution at exact runtime harness 9833780e997991785c894690f73b6e4845c13d68: 18/18 assertions, both actual NVIDIA Blackwell WebGPU (nonfallback) and ANGLE RTX 5070 Ti WebGL2, no errors or skips. Supplied transcript parsed locally; see OSS-TSL-VOID-CONTRIBUTOR-REVIEW.md. Hardware baseline and personal code review remain unconfirmed. No raw personal paths published.
+
+## Physical GPU A/B closure
+
+Contributor supplied successful baseline strict-gate transcript: 14/18, exactly four intended failures (direct/nested layout and native WGSL/GLSL values 0), witnesses 91, no GPU/GL errors or logs, same physical NVIDIA adapter as candidate 18/18. Source restored, only untracked results directory reported. Physical A/B now supported by contributor transcripts; not a new performance benchmark. See contributor review for details and limits. Human source review and submission authorization remain separate.
