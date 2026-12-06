@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import {mkdir,writeFile} from 'node:fs/promises';
-import {cases,implementations,record,unionComponents,U} from './oss-lab-006-fixtures.mjs';
+import {cases,implementations,record,unionComponents,U} from './oss-lab-006-fixtures.js';
 globalThis.GPUBufferUsage=U;
 const report=[];
 try{

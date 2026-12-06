@@ -1,4 +1,4 @@
-import {cases,fixture,runUpdate,implementations,record} from './oss-lab-006-fixtures.mjs';
+import {cases,fixture,runUpdate,implementations,record} from './oss-lab-006-fixtures.js';
 const state=window.ossLab006={ready:false,error:null,adapter:null,errors:[],cases:[]};
 async function run(){
  const adapter=await navigator.gpu?.requestAdapter();if(!adapter)throw Error('Native WebGPU required');const device=await adapter.requestDevice();
