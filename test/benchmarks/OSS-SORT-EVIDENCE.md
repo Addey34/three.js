@@ -1,0 +1,63 @@
+# Opaque render sorting — experimental evidence
+
+Status: fork-only, candidate selected, contributor review required. 2026-12-06.
+
+## Scope and credit
+
+This experiment investigates the secondary opaque-sort allocation observation in [three.js #35819](https://github.com/mrdoob/three.js/issues/35819). Credit the issue author for identifying the fractional comparator return as a source of temporary V8 allocations. The main lights cache-key problem is outside scope; this change does not close that issue.
+
+Baseline: `ac926522cc6c56dbf89c9d914791da28367b4b31`
+Candidate: `f4210a04afaa36ae22bba2c64fa9fa947d4ed60d`
+Change: `src/renderers/common/RenderList.js`, one line in the default opaque comparator.
+
+```diff
+- return a.z - b.z;
++ return a.z < b.z ? - 1 : a.z > b.z ? 1 : a.z - b.z;
+```
+
+For numeric depths, this preserves comparison sign, including equal-depth ID tie breaking and the original unordered NaN result. It does not preserve the magnitude of the comparator return, which Array.sort does not require. Transparent and user-supplied comparators are unchanged.
+
+## Measurements
+
+Allocation sampling includes objects collected by minor and major GC. Timing and allocation profiling run in separate phases. Values below are medians of run-level estimated bytes per frame, decimal kB; counts are summed across matched frame counts. Not retained heap size, exact allocation accounting, or GPU memory.
+
+| Environment / workload | Original kB/frame | Candidate kB/frame | Minor GC original / candidate |
+|---|---:|---:|---:|
+| Linux software WebGPU V4, 100 dynamic | 36.78 | 30.61 | 9 / 6 |
+| Linux software WebGPU V4, 1000 dynamic | 288.89 | 182.08 | 30 / 20 |
+| Linux software WebGPU V4, 3000 static | 939.35 | 567.23 | 32 / 20 |
+| Linux software WebGPU V5, 3000 static | 938.13 | 566.45 | 48 / 28 |
+| Linux software WebGPU V5, 3000 dynamic | 944.76 | 571.93 | 48 / 29 |
+| Windows native WebGPU, 1000 dynamic | 294.42 | 193.09 | 51 / 32 |
+| Windows native WebGPU, 3000 static | 934.51 | 564.52 | 79 / 45 |
+| Windows native WebGPU, 3000 dynamic | 933.56 | 565.26 | 78 / 47 |
+
+Windows: Chrome 158, NVIDIA Blackwell / RTX 5070 Ti, two runs per variant per scene, 600 timing frames and 600 profiled frames per run. Adapter metadata was consistent. The machine was concurrently in use; workload interference was not controlled. Total minor GC count 208 -> 124; major GC 0 -> 0. All six adjacent A/B pairs reduced sampled allocation totals and minor GC counts; four of six improved median CPU submission. Do not claim guaranteed CPU speedup, FPS increase or major GC improvement.
+
+Windows sampled sort allocation: 112.01 -> 10.39 kB/frame (1000 dynamic), 393.51 -> 25.32 (3000 static), 396.74 -> 27.80 (3000 dynamic). Attribution is subject to JIT inlining and sampling noise.
+
+V3 found 102 -> 66 minor GCs, but CPU median increased 1.60 -> 1.65 ms. V4 large static CPU median increased 12.125 -> 13.35 ms; V5 did not reproduce that slowdown. Reordered alternative had similar allocation savings, but worse animated-scene P95 in V5; retain the minimal initial candidate. CPU measurements remain mixed.
+
+## Verification and reproduction
+
+- [Official fork CI](https://github.com/Addey34/three.js/actions/runs/47604523063): successful at candidate SHA; 2056 unit tests, 161 addon tests and 570 example screenshot checks reported.
+- [V3 scene campaign](https://github.com/Addey34/three.js/actions/runs/47605942907)
+- [V4 allocation campaign](https://github.com/Addey34/three.js/actions/runs/47606641626), script revision `2f65fd4b78a50612a01e169c4d214471ffba9e0b`
+- [V5 variant campaign](https://github.com/Addey34/three.js/actions/runs/47607236367), script revision `59a9599989d868479fc47bac23973e1b2b98f742`
+- [V6 cross-engine campaign](https://github.com/Addey34/three.js/actions/runs/47607432563): Chromium, Firefox and WebKit on Linux, 600000 numeric comparisons and 4608 list comparisons, no reported differences. This is not full WebGPU rendering validation on Firefox/Safari.
+- [Native GPU instructions](OSS-SORT-HARDWARE.md), executed script revision `56202abbee1f3de962cb55cf72c93d0c5ce0ca62`.
+
+Independent Python recalculation in the assistant environment on 2026-12-06: V4 278, V5 342, hardware 246 assertions counted (866 total). Checked trace markers/thread, GC event counts/durations, per-run medians/P95, sampled profile aggregates, sample node IDs, group summaries. Archive CRC checks passed. This is a separate implementation of the arithmetic checks, not independent human review.
+
+Archive SHA-256:
+- V4: `c091b70b9792da8be67892f404a1f51f43e9344df2ad25daf036fb577d791eba`
+- V5: `e2a20e0167ecce149b6e3dee8013f8278cefffe957d7fd11a24fac1995e9f558`
+- Hardware: `ef43a8fc7d4c07be12b03fa940572ff7109f7847f0c0facc11a2082b03dc1c40`
+
+The GitHub artifacts have limited retention. This report preserves aggregate results and provenance, not raw traces. The local hardware archive is kept separate and not published here.
+
+## Publication boundary
+
+The fork-only draft [PR #1](https://github.com/Addey34/three.js/pull/1) remains unchanged. Upstream dev was verified at the baseline SHA on 2026-12-06; targeted searches for open PRs mentioning painterSortStable or 35819 found no matches, not proof of no competing work. Recheck before any submission.
+
+The contribution should be narrowly scoped, explicitly credit the reporter, disclose mixed CPU results, link a reproducible experiment, and be personally understood, reviewed and tested by the contributor in accordance with the upstream AI policy. No automated upstream posting or merging.
