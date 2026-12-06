@@ -17,9 +17,10 @@ assert.equal(candidate, execFileSync('git', ['show', candidateRef + ':' + file],
 assert.equal(original.split('return a.z - b.z;').length, 2);
 assert.equal(candidate, original.replace('return a.z - b.z;', 'return a.z < b.z ? - 1 : a.z > b.z ? 1 : a.z - b.z;'));
 
-const root = await mkdtemp(join(tmpdir(), 'oss-sort-'));
+assert.equal(execFileSync('git', ['status','--porcelain','--untracked-files=no'], {encoding:'utf8'}).trim(), '', 'Use a clean dedicated checkout');
 const out = resolve('oss-hardware-results');
-await mkdir(out, { recursive: true });
+await mkdir(out); // Fail rather than mix previous and current evidence.
+const root = await mkdtemp(join(tmpdir(), 'oss-sort-'));
 const results = [];
 let server;
 try {
@@ -62,6 +63,7 @@ try {
     try {
       const systemSession = await browser.target().createCDPSession();
       const systemInfo = await systemSession.send('SystemInfo.getInfo');
+      const gpuDevices = systemInfo.gpu.devices.map(({vendorId,deviceId,vendorString,deviceString,driverVendor,driverVersion})=>({vendorId,deviceId,vendorString,deviceString,driverVendor,driverVersion}));
       await systemSession.detach();
       const page = await browser.newPage();
       const pageErrors = [];
@@ -80,6 +82,9 @@ try {
         const adapter = Object.fromEntries(['vendor','architecture','device','description','isFallbackAdapter'].map(k=>[k,info[k] ?? null]));
         if (adapter.isFallbackAdapter === true || /swiftshader|llvmpipe|lavapipe|software rasterizer|warp|basic render driver/i.test(JSON.stringify(adapter))) throw Error('Software adapter: '+JSON.stringify(adapter));
         if (![adapter.vendor,adapter.architecture,adapter.description].some(Boolean)) throw Error('Adapter identity unavailable');
+        let deviceError = null;
+        renderer.backend.device.lost.then(info=>{deviceError='Device lost: '+info.reason+' '+info.message;});
+        renderer.backend.device.addEventListener('uncapturederror',event=>{deviceError=String(event.error);});
         const scene = new THREE.Scene();
         const camera = new THREE.PerspectiveCamera(50, 320 / 180, 0.1, 200);
         const geometry = new THREE.BoxGeometry(0.65, 0.65, 0.65);
@@ -97,6 +102,8 @@ try {
         let minDrawCalls = Infinity, maxDrawCalls = 0;
         let minTriangles = Infinity, maxTriangles = 0;
         const tick = async () => {
+          if (deviceError) throw Error(deviceError);
+          if (document.visibilityState !== 'visible') throw Error('Benchmark window is not visible');
           await new Promise(resolve => requestAnimationFrame(resolve));
           const angle = scenario.dynamic ? frame * 0.009 : 0.5;
           frame++;
@@ -131,10 +138,12 @@ try {
           const elapsedMs = performance.now() - start;
           performance.mark(label + '-end');
           await renderer.backend.device.queue.onSubmittedWorkDone();
+          if (deviceError) throw Error(deviceError);
           return { frames, elapsedMs, submissionMs: Array.from(times), drawCalls: minDrawCalls, maxDrawCalls, minTriangles, maxTriangles };
         };
         return { revision: THREE.REVISION, backend: 'WebGPU', adapter, userAgent: navigator.userAgent, drawCalls: count };
       }, {mode,scenario});
+      if (results.length) assert.deepEqual(metadata.adapter, results[0].metadata.adapter, 'Adapter changed during campaign');
       const tracePath = join(out, String(index) + '-' + mode + '.json');
       await page.tracing.start({ path: tracePath, categories: ['devtools.timeline', 'v8', 'blink.user_timing'] });
       let sample;
@@ -204,11 +213,11 @@ try {
       await writeFile(join(out, String(index)+'-'+mode+'.heapprofile.json.gz'), gzipSync(JSON.stringify(profile)));
       const sorted = sample.submissionMs.slice().sort((a,b) => a-b);
       const mid = sorted.length / 2;
-      const result = { mode, index, scenario, metadata, systemInfo, ...sample, allocation, medianSubmissionMs: (sorted[mid - 1] + sorted[mid]) / 2, p95SubmissionMs: sorted[Math.ceil(sorted.length * 0.95) - 1], gc };
+      const result = { mode, index, scenario, metadata, gpuDevices, ...sample, allocation, medianSubmissionMs: (sorted[mid - 1] + sorted[mid]) / 2, p95SubmissionMs: sorted[Math.ceil(sorted.length * 0.95) - 1], gc };
       results.push(result);
       await writeFile(tracePath + '.gz', gzipSync(bytes));
       await rm(tracePath);
-      await writeFile(join(out, 'results.json'), JSON.stringify({ ref, candidateRef, environment: 'Local native WebGPU; adapter identity recorded per run', results }, null, 2));
+      await writeFile(join(out, 'results.json'), JSON.stringify({ ref, candidateRef, experimentRef: execFileSync('git',['rev-parse','HEAD'],{encoding:'utf8'}).trim(), environment: 'Local native WebGPU; adapter identity recorded per run', results }, null, 2));
       console.log('OSS_SORT_RUN ' + JSON.stringify({ mode, index, scenario, frames: sample.frames, elapsedMs: sample.elapsedMs, drawCalls: sample.drawCalls, maxDrawCalls: sample.maxDrawCalls, minTriangles: sample.minTriangles, maxTriangles: sample.maxTriangles, medianSubmissionMs: result.medianSubmissionMs, p95SubmissionMs: result.p95SubmissionMs, gc, allocation, metadata }));
     } finally { await browser.close(); }
   }
