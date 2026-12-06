@@ -79,15 +79,28 @@ try {
           mesh.frustumCulled = false;
           scene.add(mesh);
         }
+        renderer.info.autoReset = false;
         let frame = 0;
+        let minDrawCalls = Infinity, maxDrawCalls = 0;
+        let minTriangles = Infinity, maxTriangles = 0;
         const tick = async () => {
           await new Promise(resolve => requestAnimationFrame(resolve));
           const angle = frame++ * 0.009;
           camera.position.set(Math.sin(angle) * 48, 10, Math.cos(angle) * 48);
           camera.lookAt(0, 0, 0);
+          renderer.info.reset();
           const t = performance.now();
           renderer.render(scene, camera);
-          return performance.now() - t;
+          const submissionMs = performance.now() - t;
+          const { drawCalls, triangles, frameCalls } = renderer.info.render;
+          if (drawCalls < 1000 || triangles < 12000 || frameCalls < 1) {
+            throw Error('Invalid frame ' + frame + ': ' + JSON.stringify({ drawCalls, triangles, frameCalls }));
+          }
+          minDrawCalls = Math.min(minDrawCalls, drawCalls);
+          maxDrawCalls = Math.max(maxDrawCalls, drawCalls);
+          minTriangles = Math.min(minTriangles, triangles);
+          maxTriangles = Math.max(maxTriangles, triangles);
+          return submissionMs;
         };
         for (let i = 0; i < 60; i++) await tick();
         await renderer.backend.device.queue.onSubmittedWorkDone();
@@ -95,13 +108,15 @@ try {
         if (!(count >= 1000)) throw Error('Unexpected draw-call count: ' + count);
         window.runSortExperiment = async () => {
           const frames = 180, times = new Float64Array(frames);
+          minDrawCalls = Infinity; maxDrawCalls = 0;
+          minTriangles = Infinity; maxTriangles = 0;
           performance.mark('oss-sort-start');
           const start = performance.now();
           for (let i = 0; i < frames; i++) times[i] = await tick();
           const elapsedMs = performance.now() - start;
           performance.mark('oss-sort-end');
           await renderer.backend.device.queue.onSubmittedWorkDone();
-          return { frames, elapsedMs, submissionMs: Array.from(times), drawCalls: renderer.info.render.drawCalls };
+          return { frames, elapsedMs, submissionMs: Array.from(times), drawCalls: minDrawCalls, maxDrawCalls, minTriangles, maxTriangles };
         };
         return { revision: THREE.REVISION, backend: 'WebGPU', userAgent: navigator.userAgent, drawCalls: count };
       }, mode);
@@ -111,10 +126,14 @@ try {
       try { sample = await page.evaluate(() => window.runSortExperiment()); }
       finally { await page.tracing.stop(); }
       assert.equal(pageErrors.length, 0, pageErrors.join('\n'));
-      assert(sample.drawCalls >= 1000);
+      assert(sample.drawCalls >= 1000 && sample.minTriangles >= 12000);
+      assert.equal(sample.submissionMs.length, 180);
+      assert(sample.submissionMs.every(t => Number.isFinite(t) && t >= 0));
+      console.log(JSON.stringify({ mode, index, frameValidation: { minDrawCalls: sample.drawCalls, maxDrawCalls: sample.maxDrawCalls, minTriangles: sample.minTriangles, maxTriangles: sample.maxTriangles }, elapsedMs: sample.elapsedMs }));
       const bytes = await readFile(tracePath);
       const trace = JSON.parse(bytes.toString('utf8'));
-      const events = trace.traceEvents;
+      const events = Array.isArray(trace) ? trace : trace.traceEvents;
+      assert(Array.isArray(events), 'Invalid trace event array');
       const starts = events.filter(e => e.name === 'oss-sort-start');
       const ends = events.filter(e => e.name === 'oss-sort-end');
       assert.equal(starts.length, 1);
@@ -132,7 +151,7 @@ try {
       await writeFile(tracePath + '.gz', gzipSync(bytes));
       await rm(tracePath);
       await writeFile(join(out, 'results.json'), JSON.stringify({ ref, candidateRef, environment: 'GitHub-hosted software Vulkan', results }, null, 2));
-      console.log(JSON.stringify({ mode, index, frames: sample.frames, elapsedMs: sample.elapsedMs, drawCalls: sample.drawCalls, medianSubmissionMs: result.medianSubmissionMs, gc, metadata }));
+      console.log(JSON.stringify({ mode, index, frames: sample.frames, elapsedMs: sample.elapsedMs, drawCalls: sample.drawCalls, maxDrawCalls: sample.maxDrawCalls, minTriangles: sample.minTriangles, maxTriangles: sample.maxTriangles, medianSubmissionMs: result.medianSubmissionMs, gc, metadata }));
     } finally { await browser.close(); }
   }
   assert.equal(results.length, 4);
