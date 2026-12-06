@@ -23,7 +23,7 @@ function painterSortStable( a, b ) {
 
 	} else if ( a.z !== b.z ) {
 
-		return a.z - b.z;
+		return a.z < b.z ? - 1 : a.z > b.z ? 1 : a.z - b.z;
 
 	} else {
 
