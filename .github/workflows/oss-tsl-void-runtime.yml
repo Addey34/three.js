@@ -1,0 +1,46 @@
+name: Fork-only exact PR void runtime qualification
+on:
+  push:
+    branches:
+      - experiment/tsl-void-runtime-qualification
+permissions:
+  contents: read
+jobs:
+  qualify:
+    if: github.repository == 'Addey34/three.js'
+    strategy:
+      fail-fast: false
+      matrix:
+        variant: [baseline, candidate]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      OSS_VARIANT: ${{ matrix.variant }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 5
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version: 26
+          cache: npm
+      - name: Verify identical permanent tests and select source
+        run: |
+          git diff --exit-code 554193fa0ac496d826c2207480c5ac2822fbe5c7 -- test/unit
+          if [ "$OSS_VARIANT" = baseline ]; then
+            git show ac926522cc6c56dbf89c9d914791da28367b4b31:src/nodes/code/FunctionCallNode.js > src/nodes/code/FunctionCallNode.js
+            git diff --exit-code ac926522cc6c56dbf89c9d914791da28367b4b31 -- src
+          else
+            git diff --exit-code 554193fa0ac496d826c2207480c5ac2822fbe5c7 -- src
+          fi
+      - run: sudo apt-get update && sudo apt-get install -y mesa-vulkan-drivers xvfb
+      - run: npm ci
+      - run: xvfb-run -a node test/benchmarks/oss-tsl-void-runtime-runner.mjs
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: tsl-void-runtime-${{ matrix.variant }}
+          path: oss-tsl-runtime-results/
+          retention-days: 7
+          if-no-files-found: warn
