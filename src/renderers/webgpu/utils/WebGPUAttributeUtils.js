@@ -110,9 +110,9 @@ function writeBufferAligned( device, buffer, array, start, count ) {
  */
 function coalesceUpdateRanges( ranges, length ) {
 
-	let sorted = true;
-	let overlaps = false;
-	let previousEnd = 0;
+	let merged = null;
+	let first = 0;
+	let start, end;
 
 	for ( let i = 0; i < ranges.length; i ++ ) {
 
@@ -120,45 +120,32 @@ function coalesceUpdateRanges( ranges, length ) {
 
 		if ( range === null || range === undefined ) return ranges;
 
-		const { start, count } = range;
+		const s = range.start;
+		const count = range.count;
 
-		if ( ! Number.isSafeInteger( start ) || ! Number.isSafeInteger( count ) || start < 0 || count <= 0 || start > length - count ) return ranges;
+		if ( ! Number.isSafeInteger( s ) || ! Number.isSafeInteger( count ) || s < 0 || count <= 0 || s > length - count ) return ranges;
 
-		if ( i > 0 ) {
+		const e = s + count;
 
-			if ( start < ranges[ i - 1 ].start ) sorted = false;
-			if ( start <= previousEnd ) overlaps = true;
+		if ( i === 0 ) {
 
-		}
+			start = s;
+			end = e;
 
-		previousEnd = Math.max( previousEnd, start + count );
+		} else if ( s <= end && e >= start ) {
 
-	}
+			if ( merged === null ) merged = ranges.slice( 0, first );
 
-	// Ordered, disjoint ranges need neither a sort nor a second pass.
-	if ( sorted && overlaps === false ) return ranges;
-
-	const ordered = sorted ? ranges : ranges.slice().sort( ( a, b ) => a.start - b.start );
-	let merged = null;
-	let start = ordered[ 0 ].start;
-	let end = start + ordered[ 0 ].count;
-
-	for ( let i = 1; i < ordered.length; i ++ ) {
-
-		const range = ordered[ i ];
-
-		if ( range.start <= end ) {
-
-			if ( merged === null ) merged = ordered.slice( 0, i - 1 );
-
-			end = Math.max( end, range.start + range.count );
+			start = Math.min( start, s );
+			end = Math.max( end, e );
 
 		} else {
 
 			if ( merged !== null ) merged.push( { start, count: end - start } );
 
-			start = range.start;
-			end = start + range.count;
+			first = i;
+			start = s;
+			end = e;
 
 		}
 

@@ -3,10 +3,10 @@ import { WebGPURenderer, MeshBasicNodeMaterial, RenderTarget } from 'three/webgp
 import { attribute } from 'three/tsl';
 import Baseline from '../../src/renderers/webgpu/utils/WebGPUAttributeUtils.lab006-baseline.js';
 import Candidate from '../../src/renderers/webgpu/utils/WebGPUAttributeUtils.js';
-import V1 from '../../src/renderers/webgpu/utils/WebGPUAttributeUtils.lab006-v1.js';
+import V2 from '../../src/renderers/webgpu/utils/WebGPUAttributeUtils.lab006-v2.js';
 const params=new URLSearchParams(location.search),mode=params.get('mode'),repeat=Number(params.get('repeat'));
 const state=window.lab006Render={ready:false,error:null,mode,repeat,phases:[],gpuErrors:[],lost:[]};
-const impl={baseline:Baseline,v1:V1,v2:Candidate}[mode];if(!impl)throw Error('unknown mode');
+const impl={baseline:Baseline,v2:V2,v3:Candidate}[mode];if(!impl)throw Error('unknown mode');
 Candidate.prototype.updateAttribute=impl.prototype.updateAttribute;
 async function run(){
  const N=1024,renderer=new WebGPURenderer({antialias:false});await renderer.init();
@@ -29,7 +29,8 @@ async function run(){
  queue.writeBuffer=function(...args){if(active&&args[2]===colors.array){const start=args[3]??0,count=args[4]??colors.array.length-start;writes.push({offset:args[1],start,count,bytes:count*4});}return original.apply(this,args);};
  async function witness(){const bytes=new Uint8Array(await renderer.readRenderTargetPixelsAsync(target,0,0,128,128));const hash=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',bytes))).map(v=>v.toString(16).padStart(2,'0')).join('');let red=0,green=0,blue=0;for(let i=0;i<bytes.length;i+=4){if(bytes[i]===255&&bytes[i+1]===0&&bytes[i+2]===0)red++;if(bytes[i]===0&&bytes[i+1]===255&&bytes[i+2]===0)green++;if(bytes[i]===0&&bytes[i+1]===0&&bytes[i+2]===255)blue++;}return {hash,red,green,blue,bytes:bytes.length};}
  const contiguous=Array.from({length:64},(_,i)=>i),sparse=Array.from({length:64},(_,i)=>i*16),cluster=Array.from({length:64},(_,i)=>Math.floor(i/8)*128+i%8);
- const phases=[{name:'contiguous',ids:contiguous,color:[0,1,0],calls:[64,1],bytes:768},{name:'sparse',ids:sparse,color:[0,0,1],calls:[64,64],bytes:768},{name:'cluster',ids:cluster,color:[0,1,0],calls:[64,8],bytes:768},{name:'reverse',ids:contiguous.slice().reverse(),color:[0,0,1],calls:[64,1],bytes:768},{name:'duplicates',ids:[...cluster,...cluster],color:[0,1,0],calls:[128,8],bytes:768},{name:'single',ids:[1000],color:[0,0,1],calls:[1,1],bytes:12},{name:'full',ids:Array.from({length:N},(_,i)=>i),color:[1,0,0],calls:[1,1],bytes:N*12},{name:'unchanged',ids:[],calls:[0,0],bytes:0}];
+ const shuffled=Array.from({length:64},(_,i)=>(i*31)%64);
+ const phases=[{name:'contiguous',ids:contiguous,color:[0,1,0],calls:[64,1],bytes:768},{name:'sparse',ids:sparse,color:[0,0,1],calls:[64,64],bytes:768},{name:'cluster',ids:cluster,color:[0,1,0],calls:[64,8],bytes:768},{name:'reverse',ids:contiguous.slice().reverse(),color:[0,0,1],calls:[64,1],bytes:768},{name:'duplicates',ids:[...cluster,...cluster],color:[0,1,0],calls:[128,8],bytes:768},{name:'shuffled',ids:shuffled,color:[0,0,1]},{name:'single',ids:[1000],color:[0,0,1],calls:[1,1],bytes:12},{name:'full',ids:Array.from({length:N},(_,i)=>i),color:[1,0,0],calls:[1,1],bytes:N*12},{name:'unchanged',ids:[],calls:[0,0],bytes:0}];
  try{
   for(let i=0;i<8;i++)await render();state.initial=await witness();
   for(let cycle=0;cycle<3;cycle++)for(const p of phases){

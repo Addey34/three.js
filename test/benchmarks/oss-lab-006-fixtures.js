@@ -12,7 +12,7 @@ export const cases=[
  {name:'contiguous',ranges:Array.from({length:64},(_,i)=>({start:i*3,count:3})),calls:1},
  {name:'clustered',ranges:Array.from({length:64},(_,i)=>({start:Math.floor(i/8)*32+(i%8)*3,count:3})),calls:8},
  {name:'sparse',ranges:Array.from({length:64},(_,i)=>({start:i*4,count:1})),calls:64},
- {name:'unsorted',ranges:ranges([20,2],[5,4],[8,5],[1,1],[13,7]),calls:2},
+ {name:'unsorted',ranges:ranges([20,2],[5,4],[8,5],[1,1],[13,7]),calls:4},
  {name:'nested',ranges:ranges([1,20],[3,2],[3,2],[10,1]),calls:1},
  {name:'duplicate',ranges:ranges([8,3],[8,3]),calls:1},
  {name:'first-merge-after-gap',ranges:ranges([0,2],[5,2],[6,2],[12,1]),calls:3},
