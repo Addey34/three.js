@@ -1,0 +1,38 @@
+name: Fork-only R07D hardware protocol smoke
+on:
+  push:
+    branches:
+      - experiment/research-002-galaxy-hardware-ab
+permissions:
+  contents: read
+jobs:
+  prepare:
+    if: github.repository == 'Addey34/three.js'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: Addey34/galaxy-3d
+          ref: a493561c2f0bb61921c4f43637162de802c4c104
+          path: galaxy
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version: 22
+      - run: test "$(git rev-parse HEAD:src)" = "e31f161669ca8bb9d6b706c3a831ef8a571a16ab"
+      - run: node --check test/benchmarks/oss-research-galaxy-ab-prepare.mjs && node --check test/benchmarks/oss-research-galaxy-ab-runner.mjs
+      - run: |
+          git -C galaxy worktree add --detach ../gal-a a493561c2f0bb61921c4f43637162de802c4c104
+          git -C galaxy worktree add --detach ../gal-b a493561c2f0bb61921c4f43637162de802c4c104
+          node test/benchmarks/oss-research-galaxy-ab-prepare.mjs gal-a baseline
+          node test/benchmarks/oss-research-galaxy-ab-prepare.mjs gal-b heap
+          git -C galaxy diff --exit-code
+          test ! -f gal-a/src/core/tileHeapR07Candidate.mjs
+          test -f gal-b/src/core/tileHeapR07Candidate.mjs
+          grep -F 'const result=selectTilesBaseline(view,options);' gal-a/src/core/tileSelection.ts
+          grep -F 'const result=selectTilesHeap(view,options,tileMatrix) as TileIndex[];' gal-b/src/core/tileSelection.ts
+          echo OSS_R07D_PROTOCOL_SMOKE_PASS
