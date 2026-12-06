@@ -46,7 +46,7 @@ try {
   });
   await new Promise((ok, fail) => { server.once('error', fail); server.listen(0, '127.0.0.1', ok); });
   const origin = 'http://127.0.0.1:' + server.address().port;
-  const order = ['baseline', 'candidate', 'candidate', 'baseline'];
+  const order = ['baseline', 'candidate', 'candidate', 'baseline', 'candidate', 'baseline', 'baseline', 'candidate'];
   for (const [index, mode] of order.entries()) {
     const browser = await puppeteer.launch({
       headless: false,
@@ -102,12 +102,12 @@ try {
           maxTriangles = Math.max(maxTriangles, triangles);
           return submissionMs;
         };
-        for (let i = 0; i < 60; i++) await tick();
+        for (let i = 0; i < 120; i++) await tick();
         await renderer.backend.device.queue.onSubmittedWorkDone();
         const count = renderer.info.render.drawCalls;
         if (!(count >= 1000)) throw Error('Unexpected draw-call count: ' + count);
         window.runSortExperiment = async () => {
-          const frames = 180, times = new Float64Array(frames);
+          const frames = 600, times = new Float64Array(frames);
           minDrawCalls = Infinity; maxDrawCalls = 0;
           minTriangles = Infinity; maxTriangles = 0;
           performance.mark('oss-sort-start');
@@ -127,7 +127,7 @@ try {
       finally { await page.tracing.stop(); }
       assert.equal(pageErrors.length, 0, pageErrors.join('\n'));
       assert(sample.drawCalls >= 1000 && sample.minTriangles >= 12000);
-      assert.equal(sample.submissionMs.length, 180);
+      assert.equal(sample.submissionMs.length, 600);
       assert(sample.submissionMs.every(t => Number.isFinite(t) && t >= 0));
       console.log(JSON.stringify({ mode, index, frameValidation: { minDrawCalls: sample.drawCalls, maxDrawCalls: sample.maxDrawCalls, minTriangles: sample.minTriangles, maxTriangles: sample.maxTriangles }, elapsedMs: sample.elapsedMs }));
       const bytes = await readFile(tracePath);
@@ -146,15 +146,46 @@ try {
         gc[name] = { count: relevant.length, durationMs: relevant.reduce((s, e) => s + (e.dur || 0), 0) / 1000 };
       }
       const sorted = sample.submissionMs.slice().sort((a,b) => a-b);
-      const result = { mode, index, metadata, ...sample, medianSubmissionMs: (sorted[89] + sorted[90]) / 2, gc };
+      const mid = sorted.length / 2;
+      const result = { mode, index, metadata, ...sample, medianSubmissionMs: (sorted[mid - 1] + sorted[mid]) / 2, p95SubmissionMs: sorted[Math.ceil(sorted.length * 0.95) - 1], gc };
       results.push(result);
       await writeFile(tracePath + '.gz', gzipSync(bytes));
       await rm(tracePath);
       await writeFile(join(out, 'results.json'), JSON.stringify({ ref, candidateRef, environment: 'GitHub-hosted software Vulkan', results }, null, 2));
-      console.log(JSON.stringify({ mode, index, frames: sample.frames, elapsedMs: sample.elapsedMs, drawCalls: sample.drawCalls, maxDrawCalls: sample.maxDrawCalls, minTriangles: sample.minTriangles, maxTriangles: sample.maxTriangles, medianSubmissionMs: result.medianSubmissionMs, gc, metadata }));
+      console.log(JSON.stringify({ mode, index, frames: sample.frames, elapsedMs: sample.elapsedMs, drawCalls: sample.drawCalls, maxDrawCalls: sample.maxDrawCalls, minTriangles: sample.minTriangles, maxTriangles: sample.maxTriangles, medianSubmissionMs: result.medianSubmissionMs, p95SubmissionMs: result.p95SubmissionMs, gc, metadata }));
     } finally { await browser.close(); }
   }
-  assert.equal(results.length, 4);
+  assert.equal(results.length, order.length);
+  for (const result of results) {
+    assert.equal(result.drawCalls, results[0].drawCalls);
+    assert.equal(result.maxDrawCalls, results[0].maxDrawCalls);
+    assert.equal(result.minTriangles, results[0].minTriangles);
+    assert.equal(result.maxTriangles, results[0].maxTriangles);
+  }
+  const median = values => {
+    const a = values.slice().sort((x,y) => x-y);
+    return (a[(a.length - 1) >> 1] + a[a.length >> 1]) / 2;
+  };
+  const summary = Object.fromEntries(['baseline','candidate'].map(mode => {
+    const rows = results.filter(r => r.mode === mode);
+    return [mode, { runs: rows.length, frames: rows.reduce((n,r) => n+r.frames,0),
+      medianOfRunMedians: median(rows.map(r=>r.medianSubmissionMs)),
+      medianOfRunP95: median(rows.map(r=>r.p95SubmissionMs)),
+      totalElapsedMs: rows.reduce((n,r)=>n+r.elapsedMs,0),
+      minorGC: rows.reduce((n,r)=>n+r.gc.MinorGC.count,0),
+      minorGCMs: rows.reduce((n,r)=>n+r.gc.MinorGC.durationMs,0),
+      majorGC: rows.reduce((n,r)=>n+r.gc.MajorGC.count,0),
+      majorGCMs: rows.reduce((n,r)=>n+r.gc.MajorGC.durationMs,0) }];
+  }));
+  const paired = [];
+  for (let i=0;i<results.length;i+=2) {
+    const a=[results[i],results[i+1]].find(r=>r.mode==='baseline');
+    const b=[results[i],results[i+1]].find(r=>r.mode==='candidate');
+    paired.push({ pair:i/2+1, baselineMedianMs:a.medianSubmissionMs, candidateMedianMs:b.medianSubmissionMs,
+      deltaPercent:100*(b.medianSubmissionMs/a.medianSubmissionMs-1) });
+  }
+  console.log('OSS_SORT_SUMMARY ' + JSON.stringify({ summary, paired }));
+  await writeFile(join(out,'summary.json'),JSON.stringify({summary,paired},null,2));
 } finally {
   await writeFile(file, candidate);
   if (server) await new Promise(resolve => server.close(resolve));
