@@ -12,12 +12,18 @@ const ref = 'ac926522cc6c56dbf89c9d914791da28367b4b31';
 const candidateRef = 'f4210a04afaa36ae22bba2c64fa9fa947d4ed60d';
 const file = 'src/renderers/common/RenderList.js';
 const original = execFileSync('git', ['show', ref + ':' + file], { encoding: 'utf8' });
-const candidate = await readFile(file, 'utf8');
-assert.equal(candidate, execFileSync('git', ['show', candidateRef + ':' + file], { encoding: 'utf8' }));
+// Git may check out text as CRLF on Windows even with autocrlf=false.
+const workingBytes = await readFile(file);
+const candidate = execFileSync('git', ['show', candidateRef + ':' + file], { encoding: 'utf8' });
+const normalizeEol = text => text.replace(/\r\n/g, '\n');
+assert(normalizeEol(workingBytes.toString('utf8')) === candidate,
+  'Working RenderList differs from pinned candidate beyond CRLF/LF normalization');
 assert.equal(original.split('return a.z - b.z;').length, 2);
 assert.equal(candidate, original.replace('return a.z - b.z;', 'return a.z < b.z ? - 1 : a.z > b.z ? 1 : a.z - b.z;'));
 
 assert.equal(execFileSync('git', ['status','--porcelain','--untracked-files=no'], {encoding:'utf8'}).trim(), '', 'Use a clean dedicated checkout');
+console.log('PREFLIGHT_OK '+JSON.stringify({node:process.version,platform:process.platform,checkoutEol:workingBytes.includes(13)?'CRLF or mixed':'LF',ref,candidateRef}));
+if (process.argv.includes('--preflight')) process.exit(0);
 const out = resolve('oss-hardware-results');
 await mkdir(out); // Fail rather than mix previous and current evidence.
 const root = await mkdtemp(join(tmpdir(), 'oss-sort-'));
@@ -255,7 +261,7 @@ try {
   console.log('OSS_SORT_HARDWARE_SUMMARY '+JSON.stringify(summary));
   await writeFile(join(out,'summary.json'),JSON.stringify(summary,null,2));
 } finally {
-  await writeFile(file, candidate);
+  await writeFile(file, workingBytes);
   if (server) await new Promise(resolve => server.close(resolve));
   await rm(root, { recursive: true, force: true });
 }
