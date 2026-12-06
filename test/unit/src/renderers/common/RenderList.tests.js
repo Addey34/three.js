@@ -60,7 +60,7 @@ export default QUnit.module( 'Renderers', () => {
 
 				assert.deepEqual( list.opaque.map( item => item.id ), [ 3, 5, 1, 2, 4, 0 ], 'infinite, subnormal and equal depths' );
 
-				for ( const depths of [ [ NaN, 0 ], [ 0, NaN ] ] ) {
+				for ( const depths of [[ NaN, 0 ], [ 0, NaN ]] ) {
 
 					list.begin();
 					list.push( { id: 2, renderOrder: 0 }, {}, material, 0, depths[ 0 ], null, null );
