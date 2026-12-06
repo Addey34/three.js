@@ -1935,6 +1935,8 @@ ${ flowData.code }
 	 */
 	getScopedArray( name, scope, bufferType, bufferCount, isAtomic ) {
 
+		this.markFunctionAsBuilderDependent();
+
 		if ( this.scopedArrays.has( name ) === false ) {
 
 			this.scopedArrays.set( name, {

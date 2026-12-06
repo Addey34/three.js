@@ -2477,6 +2477,16 @@ class NodeBuilder {
 	}
 
 	/**
+	 * Marks the current function as dependent on declarations of this builder.
+	 */
+
+	markFunctionAsBuilderDependent() {
+
+		if ( this.currentFunctionNode !== null ) _builderFunctionNodes.add( this.currentFunctionNode );
+
+	}
+
+	/**
 	 * Returns an instance of {@link NodeUniform} for the given uniform node.
 	 *
 	 * @param {UniformNode} node - The uniform node.
@@ -2489,7 +2499,7 @@ class NodeBuilder {
 
 		if ( node.isParameterNode === true ) return node;
 
-		if ( this.currentFunctionNode !== null ) _builderFunctionNodes.add( this.currentFunctionNode );
+		this.markFunctionAsBuilderDependent();
 
 		const nodeData = this.getDataFromNode( node, shaderStage, this.globalCache );
 
