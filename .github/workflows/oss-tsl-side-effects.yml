@@ -1,8 +1,8 @@
-name: Fork-only TSL side effects reproduction
+name: Fork-only TSL function DCE diagnostic
 on:
   push:
     branches:
-      - experiment/tsl-function-side-effects
+      - experiment/tsl-function-dce-probe
 permissions:
   contents: read
 jobs:
@@ -25,7 +25,7 @@ jobs:
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: always()
         with:
-          name: tsl-side-effects-evidence
+          name: tsl-dce-probe-evidence
           path: oss-tsl-results/
           retention-days: 7
           if-no-files-found: warn

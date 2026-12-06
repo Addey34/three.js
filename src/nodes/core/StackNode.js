@@ -32,7 +32,9 @@ const isAssignableExpression = ( builder, node ) => {
  * @param {Node} node - The node to check.
  * @return {boolean} Whether the node is dead code.
  */
-const isDeadNode = ( builder, node ) => builder.getNodeProperties( node ).callsFunction !== true && node.isDeadCode( builder );
+// Diagnostic ONLY: retain statements when building separately laid-out functions.
+// This deliberately sacrifices DCE and is not a proposed engine fix.
+const isDeadNode = ( builder, node ) => builder.currentFunctionNode === null && builder.getNodeProperties( node ).callsFunction !== true && node.isDeadCode( builder );
 
 /**
  * Whether the dead code of the given stack is removed in the analyze stage. A value can be read in the next iteration

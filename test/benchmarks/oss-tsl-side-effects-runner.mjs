@@ -30,6 +30,7 @@ try {
       await page.waitForFunction(()=>window.ossTSL?.ready,{timeout:60000});
       const state=await page.evaluate(()=>window.ossTSL);
       records.push({name,state,logs});
+      if(name==='reported' || name==='inlineCapture') console.log('OSS_TSL_SHADER '+JSON.stringify({name,shaders:state.cases[0]?.shaders}));
       await writeFile('oss-tsl-results/'+name+'.json',JSON.stringify({name,state,logs},null,2));
       console.log('OSS_TSL_CASE '+JSON.stringify({name,error:state.error,adapter:state.adapter,actual:state.cases[0]?.actual,gpuErrors:state.cases[0]?.gpuErrors,shaderCount:state.cases[0]?.shaders.length,logs}));
     }finally{await browser.close();}
