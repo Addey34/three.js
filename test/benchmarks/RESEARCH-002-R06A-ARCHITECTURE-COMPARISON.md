@@ -1,0 +1,11 @@
+# RESEARCH-002 R06A — Controlled architecture comparison
+Pinned engine ac926522cc6c56dbf89c9d914791da28367b4b31, source tree e31f161669ca8bb9d6b706c3a831ef8a571a16ab. No engine changes. R05 run 47629001154 qualified 24 phases; partial uploads requested 768 vs 12288 bytes, WebGPU contiguous/clustered calls 64 -> 1/8; no hardware timing claim.
+
+## Scope
+Compare individual culled meshes, global instancing, 16 spatial instance chunks, and static BundleGroup of individual meshes (children deliberately not frustum culled, following the upstream example). Native WebGPU only; 1024 identical opaque planes, frozen world matrices, 128x128 target, same camera identity across full, zoom and opposite zoom, then full again. Four strategies x three independent pages x four views. Rotate strategy order and alternate zoom order. This isolates representation and static reuse, not heterogeneous assets, GPU-driven selection, animation, or streaming. GPU-driven and dynamic crossovers are deferred to R06B rather than claim comparable timings across previous campaigns.
+
+## Measurements and gates
+Record first render and one steady render with backend.draw, addBundle, beginBundle, finishBundle, project(mesh) instrumentation. Remove instrumentation before timed renders. Ten warmups, 20 timed renderer.render submissions per view, synchronize outside each timing interval, archive raw samples. This is wall-clock submission interval, not CPU self-time, GPU execution, display FPS, or end-to-end latency. Exact pixel SHA256 and red pixel counts before/after, per view across modes and repeats; return to full must match initial full. Assert regular full 1024 draws and zoom 64; global always 1; chunks full 16 and zoom between 1 and 16; bundle records 1024 commands initially and stable replay invokes no backend.draw or mesh projection, one addBundle, no begin/finish. Bundle GPU work still executes; do not infer native GPU draw counts from replay calls. Assert native WebGPU, no unexpected errors, no unintended source edits. No timing threshold. Archive data even on gate failure.
+
+## Decision
+Use structural and visual results to plan R06B (dynamic updates and GPU-driven culling on common workload) and physical GPU trials. Hosted software timings are descriptive only. No upstream or application edits.
