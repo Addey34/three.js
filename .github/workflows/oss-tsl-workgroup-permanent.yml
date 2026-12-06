@@ -1,0 +1,48 @@
+name: Fork-only exact workgroup PR qualification
+on:
+  push:
+    branches:
+      - experiment/tsl-workgroup-permanent-tests
+permissions:
+  contents: read
+jobs:
+  qualify:
+    if: github.repository == 'Addey34/three.js'
+    strategy:
+      fail-fast: false
+      matrix:
+        variant: [baseline, candidate]
+    env:
+      OSS_VARIANT: ${{ matrix.variant }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 5
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version: 26
+          cache: npm
+      - name: Select exact source and tests
+        run: |
+          git diff --exit-code 5c270910b88221b49a3298e81b1b132069924283 -- test/unit
+          if [ "$OSS_VARIANT" = baseline ]; then
+            git show ac926522cc6c56dbf89c9d914791da28367b4b31:src/nodes/core/NodeBuilder.js > src/nodes/core/NodeBuilder.js
+            git show ac926522cc6c56dbf89c9d914791da28367b4b31:src/renderers/webgpu/nodes/WGSLNodeBuilder.js > src/renderers/webgpu/nodes/WGSLNodeBuilder.js
+            git diff --exit-code ac926522cc6c56dbf89c9d914791da28367b4b31 -- src
+          else
+            git diff --exit-code 5c270910b88221b49a3298e81b1b132069924283 -- src
+          fi
+      - run: sudo apt-get update && sudo apt-get install -y mesa-vulkan-drivers xvfb
+      - run: npm ci
+      - run: ./node_modules/.bin/eslint src/nodes/core/NodeBuilder.js src/renderers/webgpu/nodes/WGSLNodeBuilder.js test/unit/src/nodes/tsl/TSLFnLayout.tests.js
+      - run: xvfb-run -a node test/benchmarks/oss-tsl-workgroup-permanent-runner.mjs
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: tsl-workgroup-permanent-${{ matrix.variant }}
+          path: oss-tsl-permanent-results/
+          retention-days: 7
+          if-no-files-found: warn
