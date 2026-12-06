@@ -1,6 +1,7 @@
-import { Fn, float, texture, uniform, vec2 } from 'three/tsl';
+import { Fn, float, texture, uniform, vec2, uint, instancedArray, workgroupArray, instanceIndex, invocationLocalIndex } from 'three/tsl';
 import { DataTexture } from '../../../../../src/textures/DataTexture.js';
 import { gpuTest } from './gpu-test-utils.js';
+import { rawComputeTest, readUintBuffer } from './gpu-raw-test-utils.js';
 
 // The code of a Fn() with a layout is shared by the shaders of a backend. Uniforms and
 // textures that the function reads are declared and named per shader, so each of the
@@ -29,6 +30,103 @@ export default QUnit.module( 'Nodes', () => {
 	QUnit.module( 'TSL', () => {
 
 		QUnit.module( 'Fn() layouts', () => {
+
+			rawComputeTest( 'Void layout functions preserve storage writes', {}, async ( { assert, renderer } ) => {
+
+				for ( const nested of [ false, true ] ) {
+
+					const buffer = instancedArray( 1, 'float' );
+					const output = instancedArray( 1, 'float' );
+
+					const increment = Fn( () => {
+
+						buffer.element( 0 ).addAssign( 2 );
+
+					}, 'void' ).setLayout( { name: 'incrementStorage', type: 'void', inputs: [] } );
+
+					const outer = Fn( () => {
+
+						increment();
+						increment();
+
+					}, 'void' ).setLayout( { name: 'outerStorage', type: 'void', inputs: [] } );
+
+					const kernel = Fn( () => {
+
+						buffer.element( 0 ).assign( 0 );
+
+						if ( nested ) {
+
+							outer();
+
+						} else {
+
+							increment();
+							increment();
+
+						}
+
+						output.element( 0 ).assign( buffer.element( 0 ) );
+
+					} )().compute( 1 );
+
+					await renderer.computeAsync( kernel );
+
+					const result = new Float32Array( await renderer.getArrayBufferAsync( output.value ) );
+
+					assert.strictEqual( result[ 0 ], 4, nested ? 'nested calls' : 'successive calls' );
+
+				}
+
+			} );
+
+			for ( const nested of [ false, true ] ) {
+
+				rawComputeTest( nested ? 'Nested layout functions declare workgroup arrays in each shader' : 'A layout function declares workgroup arrays in each shader', {}, async ( { assert, renderer } ) => {
+
+					const shared = workgroupArray( 'uint', 8 );
+
+					const write = Fn( ( [ slot, value ] ) => {
+
+						shared.element( slot ).assign( value );
+						return shared.element( slot );
+
+					} ).setLayout( {
+						name: 'writeShared',
+						type: 'uint',
+						inputs: [ { name: 'slot', type: 'uint' }, { name: 'value', type: 'uint' } ]
+					} );
+
+					const outer = Fn( ( [ slot, value ] ) => write( slot, value ) ).setLayout( {
+						name: 'writeSharedOuter',
+						type: 'uint',
+						inputs: [ { name: 'slot', type: 'uint' }, { name: 'value', type: 'uint' } ]
+					} );
+
+					const writeValue = nested ? outer : write;
+
+					for ( const offset of [ 1, 11 ] ) {
+
+						const output = instancedArray( 16, 'uint' );
+
+						const kernel = Fn( () => {
+
+							output.element( instanceIndex ).assign( writeValue( invocationLocalIndex, instanceIndex.add( uint( offset ) ) ) );
+
+						} )().compute( 16, [ 8 ] );
+
+						await renderer.computeAsync( kernel );
+
+						const actual = await readUintBuffer( renderer, output );
+						const expected = Array.from( { length: 16 }, ( _, i ) => i + offset );
+
+						assert.deepEqual( Array.from( actual ), expected, 'workgroup array is declared for shader with offset ' + offset );
+
+					}
+
+				} );
+
+			}
 
 			gpuTest( 'A layout function reads uniforms', ( { assert } ) => {
 
