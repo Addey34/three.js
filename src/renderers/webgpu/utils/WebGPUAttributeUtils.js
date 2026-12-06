@@ -100,6 +100,63 @@ function writeBufferAligned( device, buffer, array, start, count ) {
 }
 
 /**
+ * Coalesces valid overlapping or adjacent ranges without extending their union.
+ * Invalid ranges retain their original handling by the caller.
+ *
+ * @private
+ * @param {Array<Object>} ranges - Update ranges in components.
+ * @param {number} length - Number of components in the source array.
+ * @return {Array<Object>} The original ranges or a coalesced list.
+ */
+function coalesceUpdateRanges( ranges, length ) {
+
+	let sorted = true;
+
+	for ( let i = 0; i < ranges.length; i ++ ) {
+
+		const { start, count } = ranges[ i ];
+
+		if ( ! Number.isSafeInteger( start ) || ! Number.isSafeInteger( count ) || start < 0 || count <= 0 || start > length - count ) return ranges;
+
+		if ( i > 0 && start < ranges[ i - 1 ].start ) sorted = false;
+
+	}
+
+	const ordered = sorted ? ranges : ranges.slice().sort( ( a, b ) => a.start - b.start );
+	let merged = null;
+	let start = ordered[ 0 ].start;
+	let end = start + ordered[ 0 ].count;
+
+	for ( let i = 1; i < ordered.length; i ++ ) {
+
+		const range = ordered[ i ];
+
+		if ( range.start <= end ) {
+
+			if ( merged === null ) merged = ordered.slice( 0, i - 1 );
+
+			end = Math.max( end, range.start + range.count );
+
+		} else {
+
+			if ( merged !== null ) merged.push( { start, count: end - start } );
+
+			start = range.start;
+			end = start + range.count;
+
+		}
+
+	}
+
+	if ( merged === null ) return ranges;
+
+	merged.push( { start, count: end - start } );
+
+	return merged;
+
+}
+
+/**
  * A WebGPU backend utility module for managing shader attributes.
  *
  * @private
@@ -288,7 +345,21 @@ class WebGPUAttributeUtils {
 		}
 
 
-		const updateRanges = bufferAttribute.updateRanges;
+		let updateRanges = bufferAttribute.updateRanges;
+
+		// Limit coalescing to ordinary, CPU-backed 32-bit vertex buffers.
+		// Storage, indirect, interleaved, padded and sub-word layouts keep their existing path.
+
+		if ( updateRanges.length > 1 && paddedItemSize === undefined &&
+			bufferAttribute.isBufferAttribute === true && bufferAttribute.isInterleavedBufferAttribute !== true &&
+			bufferAttribute.isStorageBufferAttribute !== true && bufferAttribute.isStorageInstancedBufferAttribute !== true &&
+			( buffer.usage & ( GPUBufferUsage.VERTEX | GPUBufferUsage.STORAGE | GPUBufferUsage.INDIRECT | GPUBufferUsage.INDEX ) ) === GPUBufferUsage.VERTEX &&
+			( array instanceof Float32Array || array instanceof Uint32Array || array instanceof Int32Array ) &&
+			array.buffer instanceof ArrayBuffer && array.buffer.resizable !== true ) {
+
+			updateRanges = coalesceUpdateRanges( updateRanges, array.length );
+
+		}
 
 		const needsAlignment = isTypedArray( array ) && array.BYTES_PER_ELEMENT < 4;
 
