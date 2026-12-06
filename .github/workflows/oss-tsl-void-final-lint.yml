@@ -1,0 +1,26 @@
+name: Fork-only exact PR test lint
+on:
+  push:
+    branches:
+      - experiment/tsl-void-evidence
+    paths:
+      - '.github/workflows/oss-tsl-void-final-lint.yml'
+permissions:
+  contents: read
+jobs:
+  lint:
+    if: github.repository == 'Addey34/three.js'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: 554193fa0ac496d826c2207480c5ac2822fbe5c7
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version: 26
+          cache: npm
+      - run: test "$(git rev-parse HEAD)" = "554193fa0ac496d826c2207480c5ac2822fbe5c7"
+      - run: npm ci
+      - run: ./node_modules/.bin/eslint src/nodes/code/FunctionCallNode.js test/unit/tsl/TSL.tests.js test/unit/src/nodes/tsl/TSLFnLayout.tests.js
