@@ -7,7 +7,8 @@ assert(['baseline','candidate'].includes(variant));
 const results=[];
 for(const language of ['wgsl','glsl']){
   const native=language==='wgsl'?wgslFn:glslFn;
-  const nativeVoid=()=>native(language==='wgsl'?'fn nativeMark() { }':'void nativeMark() { }');
+  // The Three.js WGSL parser expects an explicit return type and strips -> void from emitted WGSL.
+  const nativeVoid=()=>native(language==='wgsl'?'fn nativeMark() -> void { }':'void nativeMark() { }');
   const nativeFloat=()=>native(language==='wgsl'?'fn nativeValue() -> f32 { return 4.0; }':'float nativeValue() { return 4.0; }');
   const fixtures={
     nativeVoidSingle:{name:'nativeMark',calls:1,create:()=>Fn(()=>{
@@ -38,6 +39,7 @@ for(const language of ['wgsl','glsl']){
     const record={language,fixture,expected:spec.calls,observed:count,generated};
     results.push(record);
     console.log('OSS_VOID_CODE '+JSON.stringify(record));
+    if(language==='wgsl')assert(!/->\s*void\b/.test(generated),'invalid emitted WGSL void type');
     if(spec.control||variant==='candidate')assert.equal(count,spec.calls,language+' '+fixture);
   }
 }

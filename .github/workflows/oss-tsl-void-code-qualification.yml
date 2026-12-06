@@ -1,0 +1,36 @@
+name: Fork-only void call code qualification
+on:
+  push:
+    branches:
+      - experiment/tsl-void-code-qualification
+permissions:
+  contents: read
+jobs:
+  qualify:
+    if: github.repository == 'Addey34/three.js'
+    strategy:
+      fail-fast: false
+      matrix:
+        variant: [baseline, candidate]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      OSS_VARIANT: ${{ matrix.variant }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 10
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version: 26
+      - name: Select exact source
+        run: |
+          if [ "$OSS_VARIANT" = baseline ]; then
+            git show ac926522cc6c56dbf89c9d914791da28367b4b31:src/nodes/code/FunctionCallNode.js > src/nodes/code/FunctionCallNode.js
+            git diff --exit-code ac926522cc6c56dbf89c9d914791da28367b4b31 -- src
+          else
+            git diff --exit-code 9a5ea4ce335b0919db03348850b1ee006477a1b9 -- src
+          fi
+          git hash-object src/nodes/code/FunctionCallNode.js
+      - run: node test/benchmarks/oss-tsl-void-code.mjs

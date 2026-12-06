@@ -1,0 +1,5 @@
+# Follow-up: native void code-generation fixtures
+
+The [48 GPU executions](https://github.com/Addey34/three.js/actions/runs/47614987430) passed their A/B gates: original 12/24 matches and candidate 15/24, all 12 controls in both, three targeted storage void cases wrong on original and correct on candidate. Both overall jobs failed in the independent native code-generation step, before recording a case: WGSLNodeFunction's parser rejected the fixture without explicit return type. The parser at ac926522 requires a type token, and getCode suppresses the type annotation when outputType is void. Use its explicit -> void input convention and assert the emitted WGSL does not contain -> void. This is a fixture adaptation, not a claim that the native parser accepts every valid WGSL function.
+
+This branch reruns only the ten structural cases per variant with the same exact engine code and no build, npm installation or GPU workload. Prior GPU evidence remains applicable because source is unchanged. The native fixtures are structural only; real native side effects, backend rendering and official CI remain pending. No new dependency or upstream submission.
