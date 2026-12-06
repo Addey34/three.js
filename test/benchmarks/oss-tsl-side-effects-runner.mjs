@@ -49,7 +49,11 @@ try {
   const required=['storageVoid','storageVoidTwice','storageVoidNested'];
   const candidateFailures=records.filter(r=>required.includes(r.name)&&r.outcome!=='MATCH');
   console.log('OSS_TSL_VOID_PROBE '+JSON.stringify({required,failures:candidateFailures.map(r=>({name:r.name,outcome:r.outcome}))}));
-  assert.equal(candidateFailures.length,0,'explicit void call candidate did not meet targeted gate');
+  if(process.env.OSS_VARIANT==='baseline'){
+    assert.equal(candidateFailures.length,required.length,'baseline unexpectedly passed a targeted case');
+  }else if(process.env.OSS_VARIANT==='candidate'){
+    assert.equal(candidateFailures.length,0,'explicit void call candidate did not meet targeted gate');
+  }else throw Error('OSS_VARIANT required');
   console.log('OSS_TSL_OBSERVATION '+JSON.stringify(records.filter(r=>!controls.has(r.name)).map(r=>({name:r.name,outcome:r.outcome,error:r.state.error,actual:r.state.cases[0]?.actual,gpuErrors:r.state.cases[0]?.gpuErrors}))));
 }finally{
   await writeFile('oss-tsl-results/results.json',JSON.stringify(records,null,2));

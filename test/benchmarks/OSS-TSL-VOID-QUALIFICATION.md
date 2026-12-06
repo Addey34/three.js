@@ -1,0 +1,5 @@
+# Void call emission A/B qualification
+
+Parent 9a5ea4ce335b0919db03348850b1ee006477a1b9. Exact original source ac926522cc6c56dbf89c9d914791da28367b4b31. Run the same 24 GPU cases with baseline and candidate, verifying source diff, and require all 12 positive controls in both. Baseline must fail the three explicit void storage cases; candidate must pass all three. No claims yet about unrelated variable captures. Reuse upstream test/unit/tsl/code.js to exercise native and layout function code generation for WGSL and GLSL; five cases per backend, counting call sites (subtract one declaration). This is a structural test, not GLSL GPU execution or a proof of native side effects. Additional native runtime and official CI required before upstream. No new dependencies.
+
+Targeted search found no open PR dedicated to void layout emission. [#35494](https://github.com/mrdoob/three.js/pull/35494) also touches FunctionCallNode for auto-layout inference and include registration; monitor overlap, do not mix changes. Original discovery follows #35740, but this candidate addresses a separate narrower statement-generation issue.
