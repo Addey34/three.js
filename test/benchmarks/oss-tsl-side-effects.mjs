@@ -24,14 +24,7 @@ const tests = {
 		} );
 		return setValue().add( value );
 	},
-	reported: () => {
-		const value = float( 0 ).toVar( 'value' );
-		const setValue = Fn( () => {
-			value.assign( 4 );
-			return float( 0 );
-		} ).setLayout( { name: 'setValue', type: 'float', inputs: [] } );
-		return setValue().add( value );
-	}
+	reported: null
 };
 
 async function run() {
@@ -54,9 +47,19 @@ async function run() {
 	let result;
 	try {
 		const output = instancedArray( 1, 'float' );
-		const reportedValue = mode === 'reported' ? tests.reported() : null;
+		let expression = tests[ mode ];
+		if ( mode === 'reported' ) {
+			// Match the reporter: declarations outside the compute function,
+			// function invocation and read inside it.
+			const value = float( 0 ).toVar( 'value' );
+			const setValue = Fn( () => {
+				value.assign( 4 );
+				return float( 0 );
+			} ).setLayout( { name: 'setValue', type: 'float', inputs: [] } );
+			expression = () => setValue().add( value );
+		}
 		const compute = Fn( () => {
-			output.element( 0 ).assign( reportedValue ?? tests[ mode ]() );
+			output.element( 0 ).assign( expression() );
 		} )().compute( 1 );
 		await renderer.computeAsync( compute );
 		await device.queue.onSubmittedWorkDone();
