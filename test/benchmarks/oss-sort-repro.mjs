@@ -48,6 +48,7 @@ const params = new URLSearchParams( location.search );
 const mode = params.get( 'mode' ) || 'baseline';
 const count = Number( params.get( 'objects' ) || 1000 );
 const dynamic = params.get( 'motion' ) !== 'static';
+const verifyOrder = params.get( 'verifyOrder' ) === '1';
 const status = document.querySelector( '#status' );
 const state = window.ossSortRepro = { mode, count, dynamic, revision: THREE.REVISION, ready: false, frames: 0, error: null };
 
@@ -77,6 +78,18 @@ async function start() {
 	renderer.info.autoReset = false;
 
 	const scene = new THREE.Scene();
+	const meshIndices = new WeakMap();
+	let capturedOrder = null;
+	if ( verifyOrder ) {
+		state.orders = {};
+		renderer.setRenderObjectFunction( ( ...args ) => {
+			if ( capturedOrder !== null ) {
+				const index = meshIndices.get( args[ 0 ] );
+				if ( index !== undefined ) capturedOrder.push( index );
+			}
+			renderer.renderObject( ...args );
+		} );
+	}
 	const camera = new THREE.PerspectiveCamera( 50, 320 / 180, 0.1, 200 );
 	const geometry = new THREE.BoxGeometry( 0.65, 0.65, 0.65 );
 	const material = new THREE.MeshBasicMaterial( { color: 0x4488cc } );
@@ -86,6 +99,7 @@ async function start() {
 		const mesh = new THREE.Mesh( geometry, material );
 		mesh.position.set( ( random() - 0.5 ) * 24, ( random() - 0.5 ) * 24, ( random() - 0.5 ) * 24 );
 		mesh.frustumCulled = false;
+		if ( verifyOrder ) meshIndices.set( mesh, i );
 		scene.add( mesh );
 	}
 
@@ -96,7 +110,14 @@ async function start() {
 			camera.position.set( Math.sin( angle ) * 48, 10, Math.cos( angle ) * 48 );
 			camera.lookAt( 0, 0, 0 );
 			renderer.info.reset();
+			const capture = verifyOrder && [ 119, 120, 149 ].includes( state.frames );
+			if ( capture ) capturedOrder = [];
 			renderer.render( scene, camera );
+			if ( capture ) {
+				if ( capturedOrder.length !== count || new Set( capturedOrder ).size !== count ) throw Error( 'Invalid mesh draw order at frame ' + state.frames );
+				state.orders[ state.frames ] = capturedOrder;
+				capturedOrder = null;
+			}
 			state.frames ++;
 			if ( state.frames === 120 ) {
 				state.drawCalls = renderer.info.render.drawCalls;

@@ -34,7 +34,7 @@ try {
         const page=await browser.newPage();
         const errors=[];
         page.on('pageerror',e=>errors.push(String(e)));
-        await page.goto(origin+'/test/benchmarks/oss-sort-repro.html?mode='+mode+'&objects=1000&motion='+motion);
+        await page.goto(origin+'/test/benchmarks/oss-sort-repro.html?mode='+mode+'&objects=1000&motion='+motion+'&verifyOrder=1');
         await page.waitForFunction(()=>window.ossSortRepro?.error || window.ossSortRepro?.ready,{timeout:60000});
         const state=await page.evaluate(()=>window.ossSortRepro);
         assert.equal(state.error,null);
@@ -47,6 +47,12 @@ try {
         assert(state.drawCalls>=1000 && state.triangles>=12000);
         await page.waitForFunction(()=>window.ossSortRepro.error || window.ossSortRepro.frames>=150,{timeout:30000});
         assert.equal(await page.evaluate(()=>window.ossSortRepro.error),null);
+        state.orders=await page.evaluate(()=>window.ossSortRepro.orders);
+        assert.deepEqual(Object.keys(state.orders),['119','120','149']);
+        for(const order of Object.values(state.orders)){
+          assert.equal(order.length,state.count);
+          assert.deepEqual(order.slice().sort((a,b)=>a-b),Array.from({length:state.count},(_,i)=>i));
+        }
         assert.equal(errors.length,0,errors.join('\n'));
         if(motion==='static'){
           const canvas=await page.$('canvas');
@@ -54,11 +60,13 @@ try {
           state.screenshot=Buffer.from(await canvas.screenshot({type:'png'}));
         }
         records.push(state);
-        console.log('OSS_REPRO_SMOKE '+JSON.stringify({...state,screenshot:undefined}));
+        console.log('OSS_REPRO_SMOKE '+JSON.stringify({...state,screenshot:undefined,orders:undefined,verifiedOrderFrames:Object.keys(state.orders)}));
       } finally {await browser.close();}
     }
     const [a,b]=records.slice(-2);
     for(const key of ['drawCalls','triangles','count','revision','backend'])assert.equal(a[key],b[key]);
+    assert.deepEqual(a.orders,b.orders,'Mesh submission order differs');
+    console.log('OSS_REPRO_ORDER_PASS '+JSON.stringify({motion,frames:Object.keys(a.orders),meshesPerFrame:a.count}));
     if(motion==='static')assert(a.screenshot.equals(b.screenshot),'Static canvas pixels differ');
   }
   console.log('OSS_REPRO_SMOKE_PASS');

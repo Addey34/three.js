@@ -24,3 +24,7 @@ Close the other tab between runs, keep the page visible, and wait for READY (120
 Compare the `baselineSort` and `candidateSort` stacks. An absent stack is not proof of zero allocations. No FPS or major-GC improvement is promised. The code creates a synthetic scene and does not measure GPU execution duration.
 
 The reference source revisions are ac926522cc6c56dbf89c9d914791da28367b4b31 and f4210a04afaa36ae22bba2c64fa9fa947d4ed60d. The source-patched engine evidence is in [OSS-SORT-EVIDENCE.md](OSS-SORT-EVIDENCE.md). No upstream submission is authorized by this example.
+
+## Optional correctness-only instrumentation
+
+Add `&verifyOrder=1` to capture the exact submitted mesh index sequence via the public `setRenderObjectFunction()` hook at frame indices 119, 120 and 149. The hook forwards every call to `renderer.renderObject()`. The smoke workflow checks the full ordered arrays, not just counts, and requires every scene mesh exactly once. This is a separate correctness experiment: **do not enable verifyOrder during allocation or timing measurements**, because interception and recording affect runtime behavior. It compares mesh submissions in this simple scene, not all GPU command buffers or all rendering paths.
