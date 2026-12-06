@@ -28,3 +28,7 @@ Downloaded four archives, verified exact SHA256 and ZIP CRC with Python hashlib/
 ## Official CI and stopping rule
 
 [CI 47617685068](https://github.com/Addey34/three.js/actions/runs/47617685068): main job passed (2058 unit,161 addons, lint, circular dependencies, examples); five E2E jobs pending at first inspection. [Read size 47617685024](https://github.com/Addey34/three.js/actions/runs/47617685024) passed. Bot 47617685242 startup_failure (no jobs). Stop expanding experiments unless a concrete failure or reviewer concern appears. Functional qualification complete in tested scope; final E2E and review remain. Before upstream: recheck exact heads and duplicates, personal review/test/explanation, explicit submission authorization. No upstream post or merge.
+
+## Final CI closure (2026-12-06)
+
+All six jobs of official run 47617685068 passed at exact PR #4 head 5c270910b88221b49a3298e81b1b132069924283. Five E2E jobs each contain 114 screenshot diff records; 570 distinct files total, 551 displayed 0.0%, 19 displayed 0.1%, within the runner acceptance threshold. Rounded output does not establish pixel identity. No matching explicit retry, restart or device-loss records in checked logs. Main job, focused lint, read-size and exact permanent-test A/B all passed. Bot startup_failure remains a separate reservation. Freeze functional development; human review and explicit upstream authorization still required.
