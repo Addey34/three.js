@@ -18,7 +18,7 @@ jobs:
         with:
           node-version: 26
           cache: npm
-      - run: git diff --exit-code ac926522cc6c56dbf89c9d914791da28367b4b31 -- src
+      - run: test "$(git rev-parse HEAD:src)" = "e31f161669ca8bb9d6b706c3a831ef8a571a16ab"
       - run: sudo apt-get update && sudo apt-get install -y mesa-vulkan-drivers xvfb
       - run: npm ci
       - name: Fetch and verify exact Galaxy dependency

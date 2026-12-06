@@ -21,3 +21,7 @@ Use npm package three@0.176.0 verified against exact SHA-512 lockfile integrity,
 ## Transfer decision
 
 If experiment qualifies, hand off to Galaxy CTO: inspect aliases in asset manifests, cross-layer usage of identical texture identity, in-flight deduplication and release ordering under navigation/LOD. First prove an actual app path and then create focused regression test; do not introduce a sweeping reference-count system or change cache policy without evidence. Reuse existing GPU ledger and measure-perf; fixed scenario, A/A then A/B only for actual defect. No performance gain or production regression claim from isolated fixture.
+
+## First run: infrastructure failure
+
+Run 47625893768 failed before installation or browser execution: the shallow checkout did not contain baseline commit ac926522cc6c56dbf89c9d914791da28367b4b31 (fatal: bad object, exit 128). The source tree object was independently compared via GitHub Git tree metadata for the baseline and experiment head; both equal e31f161669ca8bb9d6b706c3a831ef8a571a16ab. Replace the historical commit diff guard with an exact HEAD:src tree object comparison. This preserves the source identity gate without fetching history. No test outcome exists for the failed run. All experiment fixtures and assertions unchanged.
