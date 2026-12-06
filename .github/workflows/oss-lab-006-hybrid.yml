@@ -1,0 +1,39 @@
+name: Fork-only LAB-006F hybrid comparison
+on:
+  push:
+    branches:
+      - experiment/lab-006-hybrid-strategy
+permissions:
+  contents: read
+jobs:
+  compare:
+    if: github.repository == 'Addey34/three.js'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version: 26
+          cache: npm
+      - run: |
+          test "$(git rev-parse HEAD:src)" = "$(git rev-parse 6b4e48343915fbc8e294a8acbaf326658e7a9be7:src)"
+          git show ac926522cc6c56dbf89c9d914791da28367b4b31:src/renderers/webgpu/utils/WebGPUAttributeUtils.js > src/renderers/webgpu/utils/WebGPUAttributeUtils.lab006-baseline.js
+          node test/benchmarks/oss-lab-006-strategy-prepare.mjs
+      - run: node test/benchmarks/oss-lab-006-strategy-recording.mjs
+      - run: sudo apt-get update && sudo apt-get install -y mesa-vulkan-drivers xvfb
+      - run: npm ci
+      - run: xvfb-run -a node test/benchmarks/oss-lab-006-hybrid-readback-runner.mjs
+      - run: xvfb-run -a node test/benchmarks/oss-lab-006-strategy-runner.mjs
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: lab006-hybrid-evidence
+          path: |
+            oss-lab006-strategy-results/
+            oss-lab006-hybrid-readback-results/
+          retention-days: 7
+          if-no-files-found: warn
