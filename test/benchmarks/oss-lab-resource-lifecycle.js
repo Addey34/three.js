@@ -40,18 +40,18 @@ async function run(){
    const before=snap();
    await draw();
    const allocated=snap(),initialPixels=[await read(4,8),await read(12,8)];
-   const ownResources={texture:tracked(texture),attributes:Object.values(geometry.attributes).map(tracked),index:tracked(geometry.index)};
+   const ownResources={texture:tracked(texture),attributes:Object.fromEntries(Object.entries(geometry.attributes).map(([name,attribute])=>[name,tracked(attribute)])),index:tracked(geometry.index)};
    scene.remove(left);
    const removed=snap();
    left.dispose();
    await draw();
    const survivor=await read(12,8),afterOne=snap();
-   const sharedStillTracked=tracked(texture)&&Object.values(geometry.attributes).every(tracked)&&tracked(geometry.index);
+   const survivorResources={texture:tracked(texture),attributes:Object.fromEntries(Object.entries(geometry.attributes).map(([name,attribute])=>[name,tracked(attribute)])),index:tracked(geometry.index)};
    scene.remove(right);right.dispose();material.dispose();geometry.dispose();texture.dispose();
    await draw();
    const released=snap();
    const ownReleased=!tracked(texture)&&Object.values(geometry.attributes).every(a=>!tracked(a))&&!tracked(geometry.index);
-   state.cycles.push({i,before,allocated,removed,afterOne,released,initialPixels,survivor,ownResources,sharedStillTracked,ownReleased,glError:gl?gl.getError():0});
+   state.cycles.push({i,before,allocated,removed,afterOne,released,initialPixels,survivor,ownResources,survivorResources,ownReleased,glError:gl?gl.getError():0});
  }
  renderer.setRenderTarget(null);
  target.dispose();

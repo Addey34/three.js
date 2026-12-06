@@ -24,8 +24,9 @@ try{
  assert(result.lost.every(reason=>reason==='destroyed'),'only intentional device disposal allowed');
  assert(!logs.some(x=>x.type==='pageerror'||x.type==='error'),'unexpected browser errors');
  for(const c of result.cycles){
-   assert(c.ownResources.texture&&c.ownResources.index&&c.ownResources.attributes.every(Boolean),'owned resources allocated');
-   assert(c.sharedStillTracked&&c.ownReleased,'ownership lifecycle');
+   assert.deepEqual(c.ownResources,{texture:true,attributes:{position:true,normal:false,uv:true},index:true},'only attributes used by this unlit shader allocated');
+   assert.deepEqual(c.survivorResources,c.ownResources,'shared used resources remain allocated');
+   assert(c.ownReleased,'all owned attributes, index and texture released');
    assert.equal(c.glError,0);
    for(const p of [...c.initialPixels,c.survivor])assert.deepEqual(p,[255,0,0,255],'red pixel witness');
    assert.deepEqual(c.removed,c.allocated,'detach only does not explicitly dispose');
@@ -33,7 +34,14 @@ try{
    assert.equal(c.released.memory.textures,c.before.memory.textures);
    assert.equal(c.released.memory.attributes,c.before.memory.attributes);
    assert.equal(c.released.memory.indexAttributes,c.before.memory.indexAttributes);
+   assert.deepEqual(c.released,c.before,'all sampled counters restored in this fixture');
+   assert.deepEqual([c.allocated.renderObjects,c.afterOne.renderObjects,c.released.renderObjects],[2,1,0]);
+   assert.deepEqual([c.allocated.pipelines,c.afterOne.pipelines,c.released.pipelines],[1,1,0]);
  }
+ assert.equal(result.targetReleased.resources,0);
+ assert.equal(result.targetReleased.pipelines,0);
+ assert.equal(result.targetReleased.renderObjects,0);
+ assert(Object.values(result.targetReleased.memory).every(v=>v===0),'all tracked counters zero before renderer reset');
  assert.equal(result.afterDispose.resources,0);
  assert(Object.values(result.afterDispose.memory).every(v=>v===0));
  console.log('OSS_LIFECYCLE_PASS '+mode);
