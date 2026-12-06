@@ -997,6 +997,7 @@ class BatchedMesh extends Mesh {
 						attribute.addUpdateRange( nextVertexStart * itemSize, reservedVertexCount * itemSize );
 
 					}
+
 					attribute.needsUpdate = true;
 
 				}
