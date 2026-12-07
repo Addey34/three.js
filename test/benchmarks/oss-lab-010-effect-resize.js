@@ -52,6 +52,7 @@ async function run(){
   }
   for(let i=0;i<3;i++){
    s.phase='create-'+i;
+   s.currentPhases=[];
    const expression=scenePass.mul(.5);
    external=(mode==='explicit'||mode==='shared')?convertToTexture(expression):null;
    const input=mode==='pass'?scenePass:external??expression;
@@ -82,16 +83,27 @@ async function run(){
      renderer.setSize(w,h,false);
      target.setSize(w,h);
      renderer.setRenderTarget(target);
-     await new Promise(resolve=>requestAnimationFrame(resolve));
+     // Advance the same node-frame state as Animation, synchronously in this test.
+     // A hidden or occluded browser tab can suspend requestAnimationFrame.
+     s.phase='frame-'+i+'-'+w+'x'+h;
+     const nodeFrame=renderer._nodes.nodeFrame;
+     const previousFrame=nodeFrame.frameId;
+     nodeFrame.update();
+     const frameId=nodeFrame.frameId;
+     check(frameId===previousFrame+1,'NodeFrame did not advance');
+     s.phase='render-'+i+'-'+w+'x'+h;
      pipeline.render();
+     s.phase='drain-'+i+'-'+w+'x'+h;
      if(device)await device.queue.onSubmittedWorkDone();
+     s.phase='readback-'+i+'-'+w+'x'+h;
      const pixel=Array.from(await renderer.readRenderTargetPixelsAsync(target,Math.floor(w/2),Math.floor(h/2),1,1)).slice(0,4);
      const depth=renderer._textures.get(rt).depthTexture;
      check(rt.width===w&&rt.height===h,'RTT did not resize');
      check(tracked(rt.texture)&&tracked(depth),'Resized input attachments untracked');
      const priorDepthReleased=priorDepth===null||priorDepth===depth||!tracked(priorDepth);
-     phases.push({w,h,pixel,rtWidth:rt.width,rtHeight:rt.height,priorDepthReleased,counts:counts()});
+     phases.push({w,h,pixel,rtWidth:rt.width,rtHeight:rt.height,priorDepthReleased,frameId,counts:counts()});
      priorDepth=depth;
+     s.currentPhases=phases.slice();
     }
     const pixels=phases.at(-1).pixel;
     check(pixels.length===4&&pixels.some(v=>v>0),'Empty pixel');

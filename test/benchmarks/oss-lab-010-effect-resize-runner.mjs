@@ -11,7 +11,8 @@ assert.deepEqual(git('diff','--name-only',base,'HEAD','--','src','examples/jsm')
 const blobs=Object.fromEntries(paths.map(path=>[path,{baseline:execFileSync('git',['show',base+':'+path]),candidate:execFileSync('git',['show','HEAD:'+path])}]));
 for(const path of paths)assert(!blobs[path].baseline.equals(blobs[path].candidate));
 assert.equal(git('diff','--name-only','HEAD','--','src','examples/jsm','test/benchmarks'),'');
-const out='oss-lab010-effect-resize-results';await mkdir(out);
+assert.equal(git('diff','--name-only','d6ae662ec94b8e02fd0e5890945092caafc9a048','HEAD','--','src','examples/jsm'),'');
+const out='oss-lab010-effect-resize-r2-results';await mkdir(out);
 const server=createServer(),reports=[];let browser,active=null,error=null,variant='baseline',served=new Set();
 const handler=server.listeners('request')[0];assert.equal(server.listenerCount('request'),1);server.removeListener('request',handler);
 server.on('request',(req,res)=>{
@@ -58,7 +59,7 @@ try{
  }
  assert.equal(reports.length,24);
  const summary=reports.map(r=>({variant:r.variant,backend:r.backend,kind:r.kind,mode:r.mode,unrendered:r.state.unrendered.events,remaining:r.state.cycles.map(c=>c.remaining),counts:r.state.cycles.map(c=>c.afterEffect),resize:r.state.cycles.map(c=>c.phases.map(p=>({w:p.w,h:p.h,pixel:p.pixel,priorDepthReleased:p.priorDepthReleased}))),afterOwnerCleanup:r.state.afterOwnerCleanup}));
- console.log('OSS_LAB010_RESIZE_DIAGNOSTIC '+JSON.stringify(summary));
+ console.log('OSS_LAB010_RESIZE_DIAGNOSTIC '+JSON.stringify(summary.map(({resize,...r})=>({...r,resizePhases:resize.flat().length,allPriorDepthReleased:resize.flat().every(p=>p.priorDepthReleased)}))));
  for(const backend of ['webgpu','webgl'])for(const kind of ['smaa','fxaa','gaussianBlur'])for(const mode of ['implicit','explicit']){
   const original=reports.find(r=>r.variant==='baseline'&&r.backend===backend&&r.kind===kind&&r.mode===mode);
   const fixed=reports.find(r=>r.variant==='candidate'&&r.backend===backend&&r.kind===kind&&r.mode===mode);
@@ -75,6 +76,7 @@ try{
     assert.deepEqual(c.afterEffect,c.afterSecondDispose);
     assert.deepEqual(c.phases.map(p=>[p.w,p.h]),[[32,32],[48,24],[32,32]]);
     assert(c.phases.every(p=>p.priorDepthReleased));
+    assert(c.phases.every((p,i)=>i===0||p.frameId>c.phases[i-1].frameId),'Frame did not advance between renders');
     assert(c.phases.every(p=>p.pixel.length===4&&p.pixel.some(v=>v>0)));
     if(mode==='explicit')assert.deepEqual(c.ownerRemaining,{color:false,depth:false});
    }
