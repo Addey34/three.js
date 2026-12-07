@@ -673,7 +673,21 @@ class PassNode extends Node {
 
 		if ( texture === undefined ) {
 
-			texture = this.getTexture( name ).clone();
+			const currentTexture = this.getTexture( name );
+			texture = currentTexture.clone();
+
+			// The history clone belongs to this pass, even if its source is borrowed.
+			texture.renderTarget = this.renderTarget;
+
+			const ownedTextures = this.renderTarget._additionalOwnedTextures || ( this.renderTarget._additionalOwnedTextures = new Set() );
+			ownedTextures.add( texture );
+
+			// Do not claim ownership of a texture supplied by another target.
+			if ( currentTexture.renderTarget === this.renderTarget ) {
+
+				ownedTextures.add( currentTexture );
+
+			}
 
 			this._previousTextures[ name ] = texture;
 
