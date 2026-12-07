@@ -105,7 +105,7 @@ class WebGPUUtils {
 
 		let samples;
 
-		if ( texture.isExternalTexture === true && texture.sourceTexture ) {
+		if ( texture.isExternalTexture === true && texture.sourceTexture?.sampleCount > 1 ) {
 
 			// External GPU textures already have a fixed sample count.
 			return { samples: texture.sourceTexture.sampleCount, primarySamples: texture.sourceTexture.sampleCount, isMSAA: false };
