@@ -1849,7 +1849,6 @@ class Renderer {
 
 				}
 
-
 				// Indirect draw arguments can change independently of the material refresh.
 				const indirect = renderObject.geometry.indirect;
 
