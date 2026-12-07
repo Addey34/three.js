@@ -420,6 +420,7 @@ class WebGLAttributeUtils {
 			// WebGL has no concept of a "mapped" data buffer so we create a new buffer, instead.
 			dstBuffer = new Uint8Array( new ArrayBuffer( byteLength ) );
 			target.buffer = dstBuffer.buffer;
+			target._mapped = true;
 
 		} else {
 
