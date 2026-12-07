@@ -1,4 +1,4 @@
-import { HalfFloatType, UnsignedByteType } from '../../../constants.js';
+import { HalfFloatType, UnsignedByteType, RGBAFormat } from '../../../constants.js';
 import { GPUIndexFormat, GPUPrimitiveTopology, GPUTextureFormat } from './WebGPUConstants.js';
 
 const _commandList = [ null ];
@@ -135,7 +135,21 @@ class WebGPUUtils {
 
 		samples = this.getSampleCount( samples || 1 );
 
-		const isMSAA = samples > 1 && texture.renderTarget !== null && ( texture.isDepthTexture !== true && texture.isFramebufferTexture !== true );
+		// Experimental: a retained, unresolved ordinary 2D color target can be bound directly.
+		const target = texture.renderTarget;
+		const directColor = target !== null && target.resolveColorBuffer === false &&
+			target.storeMultisampledColorBuffer === true && target.depth === 1 &&
+			target.isXRRenderTarget !== true && texture.isRenderTargetTexture === true &&
+			texture.isDepthTexture !== true && texture.isFramebufferTexture !== true &&
+			texture.isCubeTexture !== true && texture.isArrayTexture !== true &&
+			texture.is3DTexture !== true && texture.isDataArrayTexture !== true &&
+			texture.isData3DTexture !== true && texture.isStorageTexture !== true &&
+			texture.image?.depth === 1 && texture.generateMipmaps === false &&
+			texture.mipmaps.length === 0 && texture.format === RGBAFormat &&
+			( texture.type === UnsignedByteType || texture.type === HalfFloatType ) &&
+			texture.internalFormat === null;
+
+		const isMSAA = samples > 1 && target !== null && ( texture.isDepthTexture !== true && texture.isFramebufferTexture !== true ) && directColor === false;
 		const isMSAAArrayDepthTexture = samples > 1 && texture.renderTarget !== null && texture.isDepthTexture === true && texture.isArrayTexture === true;
 		const primarySamples = isMSAA || isMSAAArrayDepthTexture ? 1 : samples;
 

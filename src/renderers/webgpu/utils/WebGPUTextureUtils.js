@@ -381,6 +381,14 @@ class WebGPUTextureUtils {
 
 		}
 
+		// Direct multisampled color textures are render attachments and shader inputs,
+		// not copy destinations/sources or storage textures.
+		if ( primarySamples > 1 && texture.isDepthTexture !== true ) {
+
+			usage = GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.TEXTURE_BINDING;
+
+		}
+
 		// when the multisampled data are discarded, try to use a transient attachment if possible
 
 		if ( primarySamples > 1 && useTransientDepthAttachment ) {
