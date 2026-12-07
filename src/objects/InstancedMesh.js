@@ -10,6 +10,7 @@ const _instanceLocalMatrix = /*@__PURE__*/ new Matrix4();
 const _instanceWorldMatrix = /*@__PURE__*/ new Matrix4();
 
 const _instanceIntersects = [];
+const _morphTargetInfluences = [];
 
 const _box3 = /*@__PURE__*/ new Box3();
 const _identity = /*@__PURE__*/ new Matrix4();
@@ -284,6 +285,19 @@ class InstancedMesh extends Mesh {
 
 		if ( raycaster.ray.intersectsSphere( _sphere ) === false ) return;
 
+		const morphTexture = this.morphTexture;
+
+		if ( morphTexture !== null ) {
+
+			_morphTargetInfluences.length = morphTexture.image.width - 1;
+			_mesh.morphTargetInfluences = _morphTargetInfluences;
+
+		} else {
+
+			_mesh.morphTargetInfluences = undefined;
+
+		}
+
 		// now test each instance
 
 		for ( let instanceId = 0; instanceId < raycastTimes; instanceId ++ ) {
@@ -297,6 +311,8 @@ class InstancedMesh extends Mesh {
 			// the mesh represents this single instance
 
 			_mesh.matrixWorld = _instanceWorldMatrix;
+
+			if ( morphTexture !== null ) this.getMorphAt( instanceId, _mesh );
 
 			_mesh.raycast( raycaster, _instanceIntersects );
 
@@ -370,7 +386,9 @@ class InstancedMesh extends Mesh {
 
 		if ( this.morphTexture === null ) {
 
-			this.morphTexture = new DataTexture( new Float32Array( len * this.count ), len, this.count, RedFormat, FloatType );
+			const count = this.instanceMatrix.count;
+
+			this.morphTexture = new DataTexture( new Float32Array( len * count ), len, count, RedFormat, FloatType );
 
 		}
 
