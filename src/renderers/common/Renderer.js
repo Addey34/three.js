@@ -1849,6 +1849,15 @@ class Renderer {
 
 				}
 
+				// Indirect draw arguments can change independently of the material refresh.
+				const indirect = renderObject.geometry.indirect;
+
+				if ( refreshType !== RenderObjectRefreshType.FULL && indirect !== null ) {
+
+					this._geometries.updateAttribute( indirect, AttributeType.INDIRECT );
+
+				}
+
 			}
 
 		}
@@ -4205,6 +4214,13 @@ class Renderer {
 
 			this._nodes.updateForRender( renderObject );
 			this._bindings.updateSharedForRender( renderObject );
+
+		}
+
+		// Indirect draw arguments can change independently of the material refresh.
+		if ( refreshType !== RenderObjectRefreshType.FULL && object.geometry.indirect !== null ) {
+
+			this._geometries.updateAttribute( object.geometry.indirect, AttributeType.INDIRECT );
 
 		}
 
