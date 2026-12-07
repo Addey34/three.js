@@ -7,10 +7,11 @@ import puppeteer from 'puppeteer';
 
 const git=(...args)=>execFileSync('git',args,{encoding:'utf8'}).trim();
 const base='1c670707b2dba2dadd08b79204f4e58ec425ad45';
-assert.equal(git('diff','--name-only',base,'HEAD','--','src'),'','Qualified engine required');
+assert.equal(git('diff','--name-only',base,'HEAD','--','src'),'src/objects/InstancedMesh.js','Integrated engine required');
+assert.equal(git('rev-parse','HEAD:src/objects/InstancedMesh.js'),'46471f0d32c57d9192ba8a59edffdf53d054f746');
 assert.equal(git('rev-parse','HEAD:src/renderers/common/Renderer.js'),'e11ad35dbed41cb1c17226dad52a1c1b482390ab');
 assert.equal(git('status','--porcelain','--untracked-files=no'),'');
-const dir='oss-lab013-spatial-endurance-results';
+const dir='oss-lab013-integrated-endurance-results';
 await mkdir(dir,{recursive:true});
 const server=createServer(),reports=[];
 let browser;
@@ -58,7 +59,7 @@ try{
  const checks=reports.flatMap(r=>r.state?.checks??[]);
  const lives=reports.flatMap(r=>r.state?.lifetimes??[]);
  const summary={head:git('rev-parse','HEAD'),pages:reports.length,passed:reports.filter(r=>r.passed).length,lifetimes:lives.length,cleanLifetimes:lives.filter(l=>l.passed).length,frames:checks.length,correct:checks.filter(f=>f.correct).length,pixels:reports.reduce((n,r)=>n+(r.state?.checks.length??0)*r.size,0),bundleRecordings:checks.reduce((n,f)=>n+f.recordings,0),indirectFrames:reports.filter(r=>r.mode!=='cpu').reduce((n,r)=>n+(r.state?.checks.length??0),0),failures:reports.filter(r=>!r.passed)};
- console.log('OSS_LAB013_SPATIAL_ENDURANCE_CAPTURED '+JSON.stringify(summary));
+ console.log('OSS_LAB013_INTEGRATED_ENDURANCE_CAPTURED '+JSON.stringify(summary));
  assert.equal(summary.pages,12);
  assert.equal(summary.passed,12);
  assert.equal(summary.lifetimes,96);
@@ -68,7 +69,7 @@ try{
  assert.equal(summary.pixels,20054016);
  assert.equal(summary.bundleRecordings,32);
  assert.equal(summary.indirectFrames,384);
- console.log('OSS_LAB013_SPATIAL_ENDURANCE_PASS');
+ console.log('OSS_LAB013_INTEGRATED_ENDURANCE_PASS');
 }finally{
  await writeFile(dir+'/result.json',JSON.stringify({head:git('rev-parse','HEAD'),reports},null,2));
  if(browser)await browser.close();
