@@ -673,7 +673,18 @@ class PassNode extends Node {
 
 		if ( texture === undefined ) {
 
-			texture = this.getTexture( name ).clone();
+			const currentTexture = this.getTexture( name );
+			texture = currentTexture.clone();
+
+			// Both textures belong to this pass, but only one is attached at a time.
+			// Do not claim ownership of a depth texture supplied by another target.
+			if ( currentTexture.renderTarget === this.renderTarget ) {
+
+				const ownedTextures = this.renderTarget._additionalOwnedTextures || ( this.renderTarget._additionalOwnedTextures = new Set() );
+				ownedTextures.add( currentTexture );
+				ownedTextures.add( texture );
+
+			}
 
 			this._previousTextures[ name ] = texture;
 

@@ -696,6 +696,24 @@ class Textures extends DataMap {
 
 			}
 
+			// A temporal pass owns both sides of its ping-pong attachments.
+			// The inactive depth texture may have no render target after a swap.
+			const ownedTextures = renderTarget._additionalOwnedTextures;
+
+			if ( ownedTextures !== null ) {
+
+				for ( const texture of ownedTextures ) {
+
+					if ( ( texture.renderTarget === renderTarget || texture.renderTarget === null ) && this.has( texture ) && this.get( texture ).initialized === true ) {
+
+						this._destroyTexture( texture );
+
+					}
+
+				}
+
+			}
+
 			this.delete( renderTarget );
 			this.backend.delete( renderTarget );
 
