@@ -4,6 +4,7 @@ import {
 	Fn,
 	convertToTexture,
 	float,
+	vec2,
 	vec4,
 	uv,
 } from 'three/tsl';
@@ -154,7 +155,7 @@ export default ChromaticAberrationNode;
 export const chromaticAberration = ( node, strength = 1.0, center = null, scale = 1.1 ) => {
 
 	const textureNode = convertToTexture( node );
-	const effect = new ChromaticAberrationNode( textureNode, nodeObject( strength ), nodeObject( center ), nodeObject( scale ) );
+	const effect = new ChromaticAberrationNode( textureNode, nodeObject( strength ), nodeObject( center ?? vec2( 0.5, 0.5 ) ), nodeObject( scale ) );
 
 	// Only release the intermediate texture created by this helper.
 	if ( textureNode.isRTTNode === true && textureNode !== node && node.isPassNode !== true ) {
