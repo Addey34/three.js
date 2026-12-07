@@ -143,6 +143,16 @@ class RenderTarget extends EventDispatcher {
 		 */
 		this.textures = [];
 
+		/**
+		 * Additional owned textures that can alternate with the active attachments.
+		 * Only allocated when needed, for example by temporal passes.
+		 *
+		 * @private
+		 * @type {?Set<Texture>}
+		 * @default null
+		 */
+		this._additionalOwnedTextures = null;
+
 		const count = options.count;
 		for ( let i = 0; i < count; i ++ ) {
 
