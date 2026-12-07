@@ -423,7 +423,7 @@ class WebGLAttributeUtils {
 
 		} else {
 
-			dstBuffer = new Uint8Array( target );
+			dstBuffer = new Uint8Array( target, 0, byteLength );
 
 		}
 
