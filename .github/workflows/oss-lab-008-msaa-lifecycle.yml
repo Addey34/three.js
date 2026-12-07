@@ -1,0 +1,35 @@
+name: Fork-only LAB-008 MSAA lifecycle
+on:
+  push:
+    branches:
+      - experiment/experiment/lab-008-msaa-lifecycle
+permissions:
+  contents: read
+jobs:
+  baseline:
+    if: github.repository == 'Addey34/three.js'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version: 26
+          cache: npm
+      - run: |
+          test "$(git diff --name-only ac926522cc6c56dbf89c9d914791da28367b4b31 HEAD -- src)" = "$(printf '%s\n' 'src/renderers/webgpu/utils/WebGPUTextureUtils.js' 'src/renderers/webgpu/utils/WebGPUUtils.js')"
+          node --check test/benchmarks/oss-lab-008-msaa-lifecycle.js
+          node --check test/benchmarks/oss-lab-008-msaa-lifecycle-runner.mjs
+      - run: sudo apt-get update && sudo apt-get install -y mesa-vulkan-drivers xvfb
+      - run: npm ci
+      - run: xvfb-run -a node test/benchmarks/oss-lab-008-msaa-lifecycle-runner.mjs
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: lab008-msaa-lifecycle
+          path: oss-lab008-msaa-lifecycle-results/
+          retention-days: 7
+          if-no-files-found: warn
