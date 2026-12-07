@@ -4,6 +4,7 @@ import {
 	Fn,
 	convertToTexture,
 	float,
+	vec2,
 	vec4,
 	uv,
 } from 'three/tsl';
@@ -156,7 +157,7 @@ export const chromaticAberration = ( node, strength = 1.0, center = null, scale 
 	return new ChromaticAberrationNode(
 		convertToTexture( node ),
 		nodeObject( strength ),
-		nodeObject( center ),
+		nodeObject( center ?? vec2( 0.5, 0.5 ) ),
 		nodeObject( scale )
 	);
 
