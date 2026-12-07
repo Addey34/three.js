@@ -65,7 +65,7 @@ function WebGLMorphtargets( gl, capabilities, textures ) {
 
 				const offset = width * height * 4 * i;
 
-				for ( let j = 0; j < morphTarget.count; j ++ ) {
+				for ( let j = 0; j < geometry.attributes.position.count; j ++ ) {
 
 					const stride = j * vertexDataStride;
 
