@@ -8,9 +8,9 @@ import puppeteer from 'puppeteer';
 const git=(...args)=>execFileSync('git',args,{encoding:'utf8'}).trim();
 const base='ac926522cc6c56dbf89c9d914791da28367b4b31';
 assert.equal(git('diff','--name-only',base,'HEAD','--','src'),'src/renderers/common/Renderer.js');
-assert.equal(git('rev-parse','HEAD:src/renderers/common/Renderer.js'),'b8f9ce385d9bb325e5c27b90ca87c7fa767714b9');
+assert.equal(git('rev-parse','HEAD:src/renderers/common/Renderer.js'),'a9f171abf1e473287a8e8f6ec6c0cc50001825a7');
 assert.equal(git('status','--porcelain','--untracked-files=no'),'');
-const dir='oss-lab013-indirect-boundaries-results';
+const dir='oss-lab013-indirect-boundaries-candidate-results';
 await mkdir(dir,{recursive:true});
 const server=createServer(),reports=[];
 let browser;
@@ -48,15 +48,20 @@ try{
  }
  const frames=reports.flatMap(r=>r.state?.frames??[]);
  const summary={head:git('rev-parse','HEAD'),pages:reports.length,captured:reports.filter(r=>r.captured).length,conformant:reports.filter(r=>r.conformant).length,frames:frames.length,pixelChecks:frames.reduce((n,f)=>n+f.actual.length,0),correctPixels:frames.filter(f=>f.pixelCorrect).length,indirectFrames:frames.filter(f=>!f.direct).length,correctData:frames.filter(f=>f.dataCorrect===true).length,recreated:frames.filter(f=>f.recreate).length,replaced:frames.filter(f=>f.gpuReplaced===true).length,validationErrors:frames.filter(f=>f.validation).length,frameErrors:frames.filter(f=>f.error).length,reports};
- console.log('OSS_LAB013_INDIRECT_BOUNDARIES_CAPTURED '+JSON.stringify(summary));
+ console.log('OSS_LAB013_INDIRECT_BOUNDARIES_CANDIDATE_CAPTURED '+JSON.stringify(summary));
  assert.equal(summary.pages,24);
  assert.equal(summary.captured,24,'Incomplete diagnostic capture');
  assert.equal(summary.frames,144);
  assert.equal(summary.indirectFrames,136);
  assert.equal(summary.recreated,16);
- if(summary.conformant===24)console.log('OSS_LAB013_INDIRECT_BOUNDARIES_CONFORMANT');
- else console.log('OSS_LAB013_INDIRECT_BOUNDARIES_DIVERGENCES_RECORDED');
- console.log('OSS_LAB013_INDIRECT_BOUNDARIES_CAPTURE_PASS');
+ assert.equal(summary.conformant,24,'Candidate not conformant');
+ assert.equal(summary.pixelChecks,576);
+ assert.equal(summary.correctPixels,144);
+ assert.equal(summary.correctData,136);
+ assert.equal(summary.replaced,16);
+ assert.equal(summary.validationErrors,0);
+ assert.equal(summary.frameErrors,0);
+ console.log('OSS_LAB013_INDIRECT_BOUNDARIES_CANDIDATE_PASS');
 }finally{
  await writeFile(dir+'/result.json',JSON.stringify({head:git('rev-parse','HEAD'),reports},null,2));
  if(browser)await browser.close();
