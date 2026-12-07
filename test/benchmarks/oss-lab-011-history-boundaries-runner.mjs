@@ -6,9 +6,9 @@ import { createServer } from '../../utils/server.js';
 import puppeteer from 'puppeteer';
 const git=(...args)=>execFileSync('git',args,{encoding:'utf8'}).trim();
 const base='ac926522cc6c56dbf89c9d914791da28367b4b31';
-assert.equal(git('diff','--name-only','ca766eb121dd34c58189b6b98c5fbc74c97962e0','HEAD','--','src','examples/jsm'),'');
+assert.equal(git('diff','--name-only','a98039551902a9a48b27516f4696c4d3ab9a1b78','HEAD','--','src','examples/jsm'),'src/renderers/webgl-fallback/WebGLBackend.js');
 assert.equal(git('diff','--name-only','HEAD','--','src','examples/jsm','test/benchmarks'),'');
-const out='oss-lab011-history-msaa-results';await mkdir(out,{recursive:true});
+const out='oss-lab011-effective-msaa-results';await mkdir(out,{recursive:true});
 const server=createServer(),reports=[];let browser,active=null;
 await new Promise((ok,fail)=>{server.once('error',fail);server.listen(0,'127.0.0.1',ok);});
 try{
@@ -47,7 +47,7 @@ try{
  const summary=reports.filter(r=>!r.error).map(r=>({backend:r.backend,mode:r.mode,adapter:r.state.adapter,frames:r.state.cycles.flatMap(c=>c.frames).length,sizes:r.state.cycles.map(c=>[c.w,c.h]),remaining:r.state.remaining,borrowedPreserved:r.state.borrowedPreserved,ownerReused:r.state.ownerReused??null,sharedMSAAExtension:r.state.sharedMSAAExtension??null,sampleWitnesses:r.state.sampleWitnesses,afterTargetCleanup:r.state.afterTargetCleanup}));
  const failures=reports.filter(r=>r.error).map(r=>({backend:r.backend,mode:r.mode,error:r.error,phase:r.state?.failedPhase??r.state?.phase,sampleWitnesses:r.state?.sampleWitnesses??[],gpuErrors:r.state?.gpuErrors??[],logs:r.logs}));
  const ownershipFailures=summary.filter(r=>r.remaining.length!==0||r.borrowedPreserved===false||Object.values(r.afterTargetCleanup).some(x=>x!==0));
- console.log('OSS_LAB011_MSAA_CAPTURED '+JSON.stringify({pages:reports.length,completed:summary.length,failures,ownershipFailures,summary}));
+ console.log('OSS_LAB011_EFFECTIVE_MSAA_CAPTURED '+JSON.stringify({pages:reports.length,completed:summary.length,failures,ownershipFailures,summary}));
  assert.equal(reports.length,14);assert.equal(failures.length,0,'Rendering diagnostic incomplete');assert.equal(ownershipFailures.length,0,'Ownership qualification incomplete');
- console.log('OSS_LAB011_MSAA_PASS');
+ console.log('OSS_LAB011_EFFECTIVE_MSAA_PASS');
 }finally{await writeFile(out+'/result.json',JSON.stringify({head:git('rev-parse','HEAD'),active,reports},null,2));if(browser)await browser.close();await new Promise(ok=>server.close(ok));}
