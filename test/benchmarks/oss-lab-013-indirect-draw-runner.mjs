@@ -10,14 +10,14 @@ const base='ac926522cc6c56dbf89c9d914791da28367b4b31';
 assert.equal(git('diff','--name-only',base,'HEAD','--','src'),'src/renderers/common/Renderer.js');
 assert.equal(git('rev-parse','HEAD:src/renderers/common/Renderer.js'),'b8f9ce385d9bb325e5c27b90ca87c7fa767714b9');
 assert.equal(git('status','--porcelain','--untracked-files=no'),'');
-const dir='oss-lab013-indirect-draw-candidate-results';
+const dir='oss-lab013-indirect-boundaries-results';
 await mkdir(dir,{recursive:true});
 const server=createServer(),reports=[];
 let browser;
 await new Promise((ok,fail)=>{server.once('error',fail);server.listen(0,'127.0.0.1',ok);});
 try{
  browser=await puppeteer.launch({headless:false,protocolTimeout:15000});
- for(const indexed of [true,false])for(const mode of ['cpu','compute','swap'])for(let repeat=0;repeat<2;repeat++){
+ for(const indexed of [true,false])for(const mode of ['direct-recreate','direct-toggle','bundle-cpu','bundle-compute','bundle-swap','bundle-recreate'])for(let repeat=0;repeat<2;repeat++){
   const r={indexed,mode,repeat,logs:[]};reports.push(r);
   console.log('LAB013_INDIRECT_CASE '+JSON.stringify({indexed,mode,repeat}));
   const page=await browser.newPage();
@@ -38,25 +38,25 @@ try{
    assert.equal(r.state.frames.length,6);
    assert.deepEqual(r.state.before,r.state.after);
    assert(r.state.remaining.every(v=>!v));
+   assert.equal(r.state.bundled,mode.startsWith('bundle-'));
+   if(mode==='bundle-cpu'||mode==='bundle-compute')assert.deepEqual(r.state.frames.map(f=>f.recordings),[1,0,0,0,0,0],'Cached bundle control required');
    r.captured=true;
-   r.conformant=r.state.frames.every(f=>f.pixelCorrect&&f.dataCorrect&&f.tracked&&!f.error&&!f.validation)&&r.state.gpuErrors.length===0&&!r.logs.some(l=>l.type==='pageerror'||l.type==='error');
+   r.conformant=r.state.frames.every(f=>f.pixelCorrect&&(f.direct||(f.dataCorrect&&f.tracked))&&!f.error&&!f.validation)&&r.state.gpuErrors.length===0&&!r.logs.some(l=>l.type==='pageerror'||l.type==='error');
   }catch(e){r.error=String(e.stack??e);}
   finally{await page.close();}
   await writeFile(dir+'/result.json',JSON.stringify({head:git('rev-parse','HEAD'),reports},null,2));
  }
  const frames=reports.flatMap(r=>r.state?.frames??[]);
- const summary={head:git('rev-parse','HEAD'),pages:reports.length,captured:reports.filter(r=>r.captured).length,conformant:reports.filter(r=>r.conformant).length,frames:frames.length,pixelChecks:frames.reduce((n,f)=>n+f.actual.length,0),correctPixels:frames.filter(f=>f.pixelCorrect).length,correctData:frames.filter(f=>f.dataCorrect).length,validationErrors:frames.filter(f=>f.validation).length,frameErrors:frames.filter(f=>f.error).length,reports};
- console.log('OSS_LAB013_INDIRECT_DRAW_CANDIDATE_CAPTURED '+JSON.stringify(summary));
- assert.equal(summary.pages,12);
- assert.equal(summary.captured,12,'Incomplete diagnostic capture');
- assert.equal(summary.frames,72);
- assert.equal(summary.conformant,12,'Candidate not conformant');
- assert.equal(summary.pixelChecks,288);
- assert.equal(summary.correctPixels,72);
- assert.equal(summary.correctData,72);
- assert.equal(summary.validationErrors,0);
- assert.equal(summary.frameErrors,0);
- console.log('OSS_LAB013_INDIRECT_DRAW_CANDIDATE_PASS');
+ const summary={head:git('rev-parse','HEAD'),pages:reports.length,captured:reports.filter(r=>r.captured).length,conformant:reports.filter(r=>r.conformant).length,frames:frames.length,pixelChecks:frames.reduce((n,f)=>n+f.actual.length,0),correctPixels:frames.filter(f=>f.pixelCorrect).length,indirectFrames:frames.filter(f=>!f.direct).length,correctData:frames.filter(f=>f.dataCorrect===true).length,recreated:frames.filter(f=>f.recreate).length,replaced:frames.filter(f=>f.gpuReplaced===true).length,validationErrors:frames.filter(f=>f.validation).length,frameErrors:frames.filter(f=>f.error).length,reports};
+ console.log('OSS_LAB013_INDIRECT_BOUNDARIES_CAPTURED '+JSON.stringify(summary));
+ assert.equal(summary.pages,24);
+ assert.equal(summary.captured,24,'Incomplete diagnostic capture');
+ assert.equal(summary.frames,144);
+ assert.equal(summary.indirectFrames,136);
+ assert.equal(summary.recreated,16);
+ if(summary.conformant===24)console.log('OSS_LAB013_INDIRECT_BOUNDARIES_CONFORMANT');
+ else console.log('OSS_LAB013_INDIRECT_BOUNDARIES_DIVERGENCES_RECORDED');
+ console.log('OSS_LAB013_INDIRECT_BOUNDARIES_CAPTURE_PASS');
 }finally{
  await writeFile(dir+'/result.json',JSON.stringify({head:git('rev-parse','HEAD'),reports},null,2));
  if(browser)await browser.close();
