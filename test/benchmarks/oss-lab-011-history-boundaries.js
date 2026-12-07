@@ -52,10 +52,14 @@ async function run(){
    scene.add(new THREE.Mesh(geometry,material));
    scenePass.setMRT(mrt({output,extra:vec4(0,1,1,1)}));
   }
-  const names=mode==='resize'?['output','depth']:mode==='sample'?['output']:useMRT?['output','extra','depth']:mode==='borrowed-history'?['depth']:[];
+  const names=mode==='resize'?['output','depth']:mode==='sample'?['output']:useMRT?['output','extra','depth']:mode.startsWith('borrowed-history')?['depth']:[];
   const pairs=names.map(name=>{
    const current=scenePass.getTextureNode(name),previous=scenePass.getPreviousTextureNode(name);
    check(current.value!==previous.value,'History alias '+name);
+   if(borrowed&&name==='depth'){
+    check(current.value===owner.depthTexture&&current.value.renderTarget===owner,'Borrowed original ownership');
+    check(previous.value.renderTarget===scenePass.renderTarget,'History clone must belong to pass');
+   }
    return {name,current,previous,textures:[current.value,previous.value]};
   });
   const unique=[...new Set([scenePass.renderTarget.texture,scenePass.renderTarget.depthTexture,...pairs.flatMap(x=>x.textures)].filter(Boolean))];
@@ -66,7 +70,8 @@ async function run(){
    s.phase='resize-'+w+'x'+h;
    renderer.setSize(w,h,false);target.setSize(w,h);
    const frames=[];
-   for(let f=0;f<4;f++,frame++){
+   const frameCount=mode==='borrowed-history-odd'?3:4;
+   for(let f=0;f<frameCount;f++,frame++){
     scene.background.setRGB(...colors[f]);
     if(colorNode)colorNode.value.setRGB(...colors[f]);
     const samplePrevious=(mode==='sample'||useMRT)&&f>=2;
@@ -106,7 +111,16 @@ async function run(){
   s.afterPass=counts();
   scenePass=null;
   renderer.setRenderTarget(null);target.dispose();target=null;
-  if(owner){owner.dispose();owner=null;}
+  if(owner){
+   const originalDepth=owner.depthTexture;
+   check(tracked(originalDepth)&&originalDepth.renderTarget===owner,'Borrowed depth lost before owner reuse');
+   renderer.setRenderTarget(owner);renderer.render(scene,camera);
+   if(device)await device.queue.onSubmittedWorkDone();
+   if(gl)check(gl.getError()===gl.NO_ERROR,'WebGL error on owner reuse');
+   check(owner.depthTexture===originalDepth&&tracked(originalDepth)&&originalDepth.renderTarget===owner,'Borrowed owner reuse failed');
+   s.ownerReused=true;
+   renderer.setRenderTarget(null);owner.dispose();owner=null;
+  }
   s.afterTargetCleanup=counts();
   check(s.gpuErrors.length===0,'Uncaptured GPU errors');
  }finally{
