@@ -165,4 +165,18 @@ export default SobelOperatorNode;
  * @param {Node<vec4>} node - The node that represents the input of the effect.
  * @returns {SobelOperatorNode}
  */
-export const sobel = ( node ) => new SobelOperatorNode( convertToTexture( node ) );
+export const sobel = ( node ) => {
+
+	const textureNode = convertToTexture( node );
+	const effect = new SobelOperatorNode( textureNode );
+
+	// Only release the intermediate texture created by this helper.
+	if ( textureNode.isRTTNode === true && textureNode !== node && node.isPassNode !== true ) {
+
+		effect.addEventListener( 'dispose', () => textureNode.dispose() );
+
+	}
+
+	return effect;
+
+};

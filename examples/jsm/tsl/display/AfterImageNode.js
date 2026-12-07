@@ -251,6 +251,20 @@ class AfterImageNode extends Node {
  * @param {(Node<float>|number)} [damp=0.96] - The damping intensity. A higher value means a stronger after image effect.
  * @returns {AfterImageNode}
  */
-export const afterImage = ( node, damp ) => new AfterImageNode( convertToTexture( node ), nodeObject( damp ) );
+export const afterImage = ( node, damp ) => {
+
+	const textureNode = convertToTexture( node );
+	const effect = new AfterImageNode( textureNode, nodeObject( damp ) );
+
+	// Only release the intermediate texture created by this helper.
+	if ( textureNode.isRTTNode === true && textureNode !== node && node.isPassNode !== true ) {
+
+		effect.addEventListener( 'dispose', () => textureNode.dispose() );
+
+	}
+
+	return effect;
+
+};
 
 export default AfterImageNode;

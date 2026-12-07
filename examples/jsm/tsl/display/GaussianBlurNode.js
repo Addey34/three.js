@@ -390,7 +390,21 @@ export default GaussianBlurNode;
  * @param {number} [options.resolutionScale=1] - The resolution of the effect. 0.5 means half the resolution of the texture node.
  * @returns {GaussianBlurNode}
  */
-export const gaussianBlur = ( node, directionNode, sigma, options = {} ) => new GaussianBlurNode( convertToTexture( node ), directionNode, sigma, options );
+export const gaussianBlur = ( node, directionNode, sigma, options = {} ) => {
+
+	const textureNode = convertToTexture( node );
+	const effect = new GaussianBlurNode( textureNode, directionNode, sigma, options );
+
+	// Only release the intermediate texture created by this helper.
+	if ( textureNode.isRTTNode === true && textureNode !== node && node.isPassNode !== true ) {
+
+		effect.addEventListener( 'dispose', () => textureNode.dispose() );
+
+	}
+
+	return effect;
+
+};
 
 /**
  * TSL function for creating a gaussian blur node for post processing with enabled premultiplied alpha.

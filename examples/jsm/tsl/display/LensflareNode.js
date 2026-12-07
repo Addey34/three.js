@@ -279,4 +279,18 @@ export default LensflareNode;
  * @param {number} [params.downSampleRatio=4] - Defines how downsampling since the effect is usually not rendered at full resolution.
  * @returns {LensflareNode}
  */
-export const lensflare = ( node, params ) => new LensflareNode( convertToTexture( node ), params );
+export const lensflare = ( node, params ) => {
+
+	const textureNode = convertToTexture( node );
+	const effect = new LensflareNode( textureNode, params );
+
+	// Only release the intermediate texture created by this helper.
+	if ( textureNode.isRTTNode === true && textureNode !== node && node.isPassNode !== true ) {
+
+		effect.addEventListener( 'dispose', () => textureNode.dispose() );
+
+	}
+
+	return effect;
+
+};
