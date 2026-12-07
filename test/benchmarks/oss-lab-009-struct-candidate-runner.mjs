@@ -11,28 +11,38 @@ const originalBytes=execFileSync('git',['show',original+':'+source]);
 const candidateBytes=execFileSync('git',['show','HEAD:'+source]);
 assert(!originalBytes.equals(candidateBytes));
 assert.equal(git('diff','--name-only','HEAD','--','src'),'');
-const out='oss-lab009-struct-candidate-results';await mkdir(out);
-const reports=[],server=createServer();let browser,error=null;
+const out='oss-lab009-struct-candidate-r2-results';await mkdir(out);
+const reports=[],server=createServer();let browser,error=null,active=null,served=0,bytes=originalBytes;
+const handler=server.listeners('request')[0];
+assert.equal(server.listenerCount('request'),1);
+server.removeListener('request',handler);
+server.on('request',(req,res)=>{
+ if(req.method==='GET'&&req.url==='/'+source){
+  served++;
+  res.writeHead(200,{'Content-Type':'application/javascript','Content-Length':bytes.length,'Cache-Control':'no-store'});res.end(bytes);
+ }else handler(req,res);
+});
 await new Promise((ok,fail)=>{server.once('error',fail);server.listen(0,'127.0.0.1',ok);});
 try{
  browser=await puppeteer.launch({headless:false});
- const origin='http://127.0.0.1:'+server.address().port;
  for(const variant of ['baseline','candidate'])for(const backend of ['webgpu','webgl'])for(const kind of ['direct','named','distinct','vector'])for(const cross of [false,true])for(let repeat=0;repeat<2;repeat++){
   const page=await browser.newPage(),logs=[];
   try{
-   let served=0;
+   active={variant,backend,kind,cross,repeat,logs,phase:'navigation'};
+   served=0;bytes=variant==='baseline'?originalBytes:candidateBytes;
    await page.setCacheEnabled(false);
-   await page.setRequestInterception(true);
-   page.on('request',req=>{
-    if(req.url()===origin+'/'+source){served++;void req.respond({status:200,contentType:'text/javascript',body:variant==='baseline'?originalBytes:candidateBytes});}
-    else void req.continue();
-   });
+   page.on('requestfailed',req=>logs.push({type:'requestfailed',message:req.url()+' '+req.failure()?.errorText}));
+   page.on('response',res=>{if(res.status()>=400)logs.push({type:'http-error',message:res.status()+' '+res.url()});});
+   console.log('LAB009_CASE '+JSON.stringify({variant,backend,kind,cross,repeat}));
    page.on('pageerror',e=>logs.push({type:'pageerror',message:String(e)}));
    page.on('console',m=>{if(['error','warn'].includes(m.type()))logs.push({type:m.type(),message:m.text()});});
    const q=new URLSearchParams({backend,kind,cross:cross?'1':'0'});
    await page.goto('http://127.0.0.1:'+server.address().port+'/test/benchmarks/oss-lab-009-struct-candidate.html?'+q,{waitUntil:'load',timeout:60000});
-   await page.waitForFunction(()=>window.lab009?.ready,{timeout:120000});
+   active.phase='wait-ready';
+   await page.waitForFunction(()=>window.lab009?.ready,{timeout:45000});
    const state=await page.evaluate(()=>window.lab009);
+   active.state=state;
+   assert.equal(state.error,null);
    const missing=state.lookups.filter(x=>!x.found),pixelOK=state.pixel?.length===4&&state.pixel.every((v,i)=>Math.abs(v-state.expected[i])<=2);
    assert.equal(served,1,'Expected one source module');
    const report={variant,backend,kind,cross,repeat,state,logs,missing:missing.length,pixelOK:!!pixelOK};
@@ -42,9 +52,21 @@ try{
    assert(state.registrations.length>0,'No struct registration witnessed');
    // A negative observation is data, not a harness failure. Verify the
    // control separately and report all cross-stage diagnostics.
+   active=null;
+  }catch(e){
+   if(active){
+    active.error=String(e.stack??e);active.served=served;
+    // CDP snapshot is bounded; do not hang if renderer thread is blocked.
+    let timer;
+    try{active.state=await Promise.race([page.evaluate(()=>window.lab009??null),new Promise(ok=>{timer=setTimeout(()=>ok({snapshot:'timed-out'}),3000);})]);}
+    catch(snapshotError){active.snapshotError=String(snapshotError);}
+    finally{clearTimeout(timer);}
+    console.error('LAB009_CASE_FAILED '+JSON.stringify(active));
+   }
+   throw e;
   }finally{await page.close();}
  }
- const clean=r=>r.pixelOK&&r.missing===0&&!r.state.validation&&!r.state.renderError&&r.state.gpuErrors.length===0&&!r.logs.some(l=>l.type==='error'||l.type==='pageerror');
+ const clean=r=>r.pixelOK&&r.missing===0&&!r.state.validation&&!r.state.renderError&&r.state.gpuErrors.length===0&&!r.logs.some(l=>['error','pageerror','requestfailed','http-error'].includes(l.type));
  const summary=[];
  for(const variant of ['baseline','candidate'])for(const backend of ['webgpu','webgl'])for(const kind of ['direct','named','distinct','vector'])for(const cross of [false,true]){
   const group=reports.filter(r=>r.variant===variant&&r.backend===backend&&r.kind===kind&&r.cross===cross);
@@ -57,4 +79,4 @@ try{
  assert(baseline.filter(r=>r.cross&&r.kind==='direct').every(r=>r.missing===6),'Original defect not reproduced');
  assert(candidate.every(clean),'Candidate not fully qualified');
  console.log('OSS_LAB009_CANDIDATE_PASS');
-}catch(e){error=String(e.stack??e);throw e;}finally{await writeFile(out+'/result.json',JSON.stringify({head:git('rev-parse','HEAD'),error,reports},null,2));if(browser)await browser.close();await new Promise(ok=>server.close(ok));}
+}catch(e){error=String(e.stack??e);throw e;}finally{await writeFile(out+'/result.json',JSON.stringify({head:git('rev-parse','HEAD'),error,active,reports},null,2));if(browser)await browser.close();await new Promise(ok=>server.close(ok));}
