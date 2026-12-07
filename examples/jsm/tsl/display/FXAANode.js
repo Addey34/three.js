@@ -354,4 +354,18 @@ export default FXAANode;
  * @param {Node<vec4>} node - The node that represents the input of the effect.
  * @returns {FXAANode}
  */
-export const fxaa = ( node ) => new FXAANode( convertToTexture( node ) );
+export const fxaa = ( node ) => {
+
+	const textureNode = convertToTexture( node );
+	const effect = new FXAANode( textureNode );
+
+	// Only release the intermediate texture created by this helper.
+	if ( textureNode.isRTTNode === true && textureNode !== node && node.isPassNode !== true ) {
+
+		effect.addEventListener( 'dispose', () => textureNode.dispose() );
+
+	}
+
+	return effect;
+
+};
