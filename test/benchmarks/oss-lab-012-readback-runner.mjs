@@ -7,9 +7,10 @@ import puppeteer from 'puppeteer';
 
 const git=(...args)=>execFileSync('git',args,{encoding:'utf8'}).trim();
 const base='ac926522cc6c56dbf89c9d914791da28367b4b31';
-assert.equal(git('diff','--name-only',base,'HEAD','--','src'),'','Baseline source must be unchanged');
+assert.equal(git('diff','--name-only',base,'HEAD','--','src'),'src/renderers/webgl-fallback/utils/WebGLAttributeUtils.js','Only the WebGL readback utility may change');
+assert.equal(git('rev-parse','HEAD:src/renderers/webgl-fallback/utils/WebGLAttributeUtils.js'),'6d1f8b5f3328b9ed2791316214ebf165d09949b0');
 assert.equal(git('status','--porcelain','--untracked-files=no'),'');
-const dir='oss-lab012-readback-baseline-results';
+const dir='oss-lab012-readback-candidate-results';
 await mkdir(dir,{recursive:true});
 const server=createServer(),reports=[];
 let browser;
@@ -40,23 +41,16 @@ try {
      assert.equal(report.state.observations.length,4);
      assert.deepEqual(report.state.before,report.state.after);
      assert.deepEqual(obs.release.result,[20,20,20,20]);
-     if(backend==='webgpu'){
-      assert.equal(obs.held.mappedAfterFirst,true);
-      assert.equal(obs.held.rejected,true);
-      assert.match(obs.held.error,/must be released/i);
-      assert.equal(obs.held.sameBuffer,true);
-      assert.deepEqual(obs.held.after,[11,11,11,11]);
-      assert.deepEqual(obs.overlap.statuses,['fulfilled','rejected']);
-      assert.match(obs.overlap.error,/must be released/i);
-      assert.deepEqual(obs.overlap.result,[20,20,20,20]);
-     }else{
-      assert.equal(obs.held.mappedAfterFirst,false);
-      assert.equal(obs.held.rejected,false);
-      assert.equal(obs.held.sameBuffer,false);
-      assert.deepEqual(obs.held.after,[22,22,22,22]);
-      assert.deepEqual(obs.overlap.statuses,['fulfilled','fulfilled']);
-      assert.deepEqual(obs.overlap.result,[22,22,22,22]);
-     }
+     assert.equal(obs.held.mappedAfterFirst,true);
+     assert.equal(obs.held.rejected,true);
+     assert.match(obs.held.error,/must be released/i);
+     assert.equal(obs.held.sameBuffer,true);
+     assert.deepEqual(obs.held.after,[11,11,11,11]);
+     assert.equal(obs.release.mapped,true);
+     assert.deepEqual(obs.overlap.statuses,['fulfilled','rejected']);
+     assert.match(obs.overlap.error,/must be released/i);
+     assert.deepEqual(obs.overlap.result,[20,20,20,20]);
+     assert.equal(obs.overlap.mapped,true);
      report.passed=true;
     } catch(e) {
      report.error=String(e.stack??e);
@@ -67,10 +61,10 @@ try {
   } finally {await browser.close();browser=null;}
  }
  const summary={pages:reports.length,completed:reports.filter(r=>r.passed).length,failures:reports.filter(r=>!r.passed),summary:reports.map(r=>({backend:r.backend,repeat:r.repeat,adapter:r.state?.adapter,observations:r.state?.observations,before:r.state?.before,after:r.state?.after}))};
- console.log('OSS_LAB012_READBACK_CAPTURED '+JSON.stringify(summary));
+ console.log('OSS_LAB012_READBACK_CANDIDATE_CAPTURED '+JSON.stringify(summary));
  assert.equal(summary.pages,6);
- assert.equal(summary.completed,6,'Readback baseline diagnosis incomplete');
- console.log('OSS_LAB012_READBACK_BASELINE_PASS');
+ assert.equal(summary.completed,6,'Readback candidate qualification incomplete');
+ console.log('OSS_LAB012_READBACK_CANDIDATE_PASS');
 } finally {
  await writeFile(dir+'/result.json',JSON.stringify({head:git('rev-parse','HEAD'),reports},null,2));
  if(browser)await browser.close();
