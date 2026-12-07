@@ -8,7 +8,7 @@ import puppeteer from 'puppeteer';
 const git=(...args)=>execFileSync('git',args,{encoding:'utf8'}).trim();
 const base='ac926522cc6c56dbf89c9d914791da28367b4b31';
 assert.equal(git('diff','--name-only',base,'HEAD','--','src'),'src/renderers/common/Renderer.js');
-assert.equal(git('rev-parse','HEAD:src/renderers/common/Renderer.js'),'a9f171abf1e473287a8e8f6ec6c0cc50001825a7');
+assert.equal(git('rev-parse','HEAD:src/renderers/common/Renderer.js'),'e11ad35dbed41cb1c17226dad52a1c1b482390ab');
 assert.equal(git('status','--porcelain','--untracked-files=no'),'');
 const dir='oss-lab013-indirect-boundaries-candidate-results';
 await mkdir(dir,{recursive:true});
