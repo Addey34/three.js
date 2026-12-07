@@ -370,7 +370,9 @@ class InstancedMesh extends Mesh {
 
 		if ( this.morphTexture === null ) {
 
-			this.morphTexture = new DataTexture( new Float32Array( len * this.count ), len, this.count, RedFormat, FloatType );
+			const count = this.instanceMatrix.count;
+
+			this.morphTexture = new DataTexture( new Float32Array( len * count ), len, count, RedFormat, FloatType );
 
 		}
 
