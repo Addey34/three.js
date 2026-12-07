@@ -1,5 +1,5 @@
 import * as THREE from 'three/webgpu';
-import { textureLoad, ivec2 } from 'three/tsl';
+import { textureLoad, ivec2, vec4 } from 'three/tsl';
 import QuadMesh from '../../src/renderers/common/QuadMesh.js';
 
 const state = window.lab008 = { ready: false, error: null, adapter: null, cases: [], gpuErrors: [], lost: [] };
@@ -66,7 +66,24 @@ async function run(){
    const pixels=await renderer.readRenderTargetPixelsAsync(output,3,3,1,1);
    const tsl=Array.from(pixels).slice(0,4).map(v=>v/255);
    check(tsl.length===4&&tsl.every((v,i)=>near(v,expected[i],3/255)),'TSL differs from primary '+resolve+': '+tsl);
-   state.cases.push({resolve,layout,format:primary.format,primarySamples:primary.sampleCount,msaaSamples:msaa.sampleCount,samples,resolved,tsl});
+   // A second witness uses the actual Three.js render pass, not a raw pipeline.
+   const writer=new THREE.NodeMaterial();
+   writer.fragmentNode=vec4(0.25,0,0.75,1);
+   const writerQuad=new QuadMesh(writer);
+   let engineSamples,enginePrimary;
+   try{
+    const clear=device.createCommandEncoder();
+    clear.beginRenderPass({colorAttachments:[{view:primary.createView(),loadOp:'clear',storeOp:'store',clearValue:{r:0,g:1,b:0,a:1}}]}).end();
+    device.queue.submit([clear.finish()]);
+    renderer.setRenderTarget(target);writerQuad.render(renderer);await device.queue.onSubmittedWorkDone();
+    const after=backend.get(target.texture);
+    check(after.texture===primary&&after.msaaTexture===msaa,'Engine unexpectedly reallocated textures');
+    engineSamples=await read(msaa,true);enginePrimary=(await read(primary,false))[0];
+    const expectedSample=[.25,0,.75,1],expectedPrimary=resolve?expectedSample:[0,1,0,1];
+    check(engineSamples.every(sample=>sample.every((v,i)=>near(v,expectedSample[i],3/255))),'Engine multisampled render differs: '+JSON.stringify(engineSamples));
+    check(enginePrimary.every((v,i)=>near(v,expectedPrimary[i],3/255)),'Engine resolve state differs: '+enginePrimary);
+   }finally{writer.dispose();}
+   state.cases.push({resolve,layout,format:primary.format,primarySamples:primary.sampleCount,msaaSamples:msaa.sampleCount,samples,resolved,tsl,engineSamples,enginePrimary});
   }finally{renderer.setRenderTarget(null);material.dispose();output.dispose();target.dispose();}
  }
  await device.queue.onSubmittedWorkDone();
