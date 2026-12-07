@@ -2277,16 +2277,11 @@ class WebGLBackend extends Backend {
 			const multiviewExt = this.extensions.get( 'OVR_multiview2' );
 			const useMultisampledRTT = this._useMultisampledExtension( renderTarget );
 
-			let samples = renderTarget.samples;
+			const samples = this._getRenderTargetSamples( descriptor, useMultisampledRTT );
 
-			if ( descriptor.depthTexture !== null && descriptor.depthTexture.renderTarget !== renderTarget && useMultisampledRTT === false ) {
+			if ( renderTarget.samples > 0 && samples === 0 ) {
 
-				if ( samples > 0 ) {
-
-					warnOnce( 'WebGLBackend: Shared depth texture is not supported with MSAA when "WEBGL_multisampled_render_to_texture" is unsupported. Falling back to single-sample rendering.' );
-					samples = 0;
-
-				}
+				warnOnce( 'WebGLBackend: Shared depth texture is not supported with MSAA when "WEBGL_multisampled_render_to_texture" is unsupported. Falling back to single-sample rendering.' );
 
 			}
 
@@ -2667,7 +2662,10 @@ class WebGLBackend extends Backend {
 
 			const renderTargetContextData = this.get( renderTarget );
 
-			if ( renderTarget.samples > 0 && renderTargetContextData.msaaFrameBuffer !== undefined && this._useMultisampledExtension( renderTarget ) === false ) {
+			const useMultisampledRTT = this._useMultisampledExtension( renderTarget );
+			const samples = this._getRenderTargetSamples( renderContext, useMultisampledRTT );
+
+			if ( samples > 0 && renderTargetContextData.msaaFrameBuffer !== undefined && useMultisampledRTT === false ) {
 
 				const fb = renderTargetContextData.framebuffers[ renderContext.getCacheKey() ];
 				const textures = renderContext.textures;
@@ -2779,7 +2777,7 @@ class WebGLBackend extends Backend {
 				}
 
 			} else if ( this._supportsInvalidateFramebuffer === true && renderTargetContextData.framebuffers &&
-				( renderTarget._autoAllocateDepthBuffer === true || ( renderTarget.samples > 0 && renderTarget.storeMultisampledDepthBuffer === false ) ) ) {
+				( renderTarget._autoAllocateDepthBuffer === true || ( samples > 0 && renderTarget.storeMultisampledDepthBuffer === false ) ) ) {
 
 				const fb = renderTargetContextData.framebuffers[ renderContext.getCacheKey() ];
 				state.bindFramebuffer( gl.DRAW_FRAMEBUFFER, fb );
@@ -2788,6 +2786,28 @@ class WebGLBackend extends Backend {
 			}
 
 		}
+
+	}
+
+	/**
+	 * Returns the effective sample count for the current attachments.
+	 *
+	 * @private
+	 * @param {RenderContext} renderContext - The render context.
+	 * @param {boolean} useMultisampledRTT - Whether the multisampled render-to-texture extension is used.
+	 * @return {number} The effective sample count.
+	 */
+	_getRenderTargetSamples( renderContext, useMultisampledRTT ) {
+
+		const { renderTarget, depthTexture } = renderContext;
+
+		if ( depthTexture !== null && depthTexture.renderTarget !== renderTarget && useMultisampledRTT === false ) {
+
+			return 0;
+
+		}
+
+		return renderTarget.samples;
 
 	}
 
