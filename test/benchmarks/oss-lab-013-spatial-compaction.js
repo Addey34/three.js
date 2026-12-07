@@ -1,16 +1,15 @@
-import { WebGPURenderer, MeshBasicNodeMaterial, InstancedMesh, PlaneGeometry, Scene, OrthographicCamera, RenderTarget, StorageBufferAttribute, IndirectStorageBufferAttribute } from 'three/webgpu';
+import { WebGPURenderer, MeshBasicNodeMaterial, InstancedMesh, PlaneGeometry, Scene, BundleGroup, OrthographicCamera, RenderTarget, StorageBufferAttribute, IndirectStorageBufferAttribute } from 'three/webgpu';
 import { Fn, If, storage, uint, uniform, instanceIndex, atomicAdd, atomicStore, positionGeometry } from 'three/tsl';
 
 const params=new URLSearchParams(location.search);
 const side=Number(params.get('side')),mode=params.get('mode'),size=side*side;
-const s=window.lab013={ready:false,phase:'init',side,size,mode,checks:[],timings:[],gpuErrors:[]};
+const s=window.lab013={ready:false,phase:'init',side,size,mode,checks:[],lifetimes:[],gpuErrors:[]};
 const check=(v,m)=>{if(!v)throw Error(m);};
 async function run(){
  const renderer=new WebGPURenderer({antialias:false});
- let device,geometry,object,material,target,uncaptured,scoped=false;
- const attrs=[],kernels=[];
+ let device,uncaptured,scoped=false;
  try{
-  check([64,128,256].includes(side)&&['cpu','gpu'].includes(mode),'Invalid case');
+  check([64,256].includes(side)&&['cpu','gpu','gpu-bundle'].includes(mode),'Invalid case');
   await renderer.init();
   check(renderer.backend.isWebGPUBackend,'WebGPU required');
   device=renderer.backend.device;
@@ -23,6 +22,17 @@ async function run(){
   const counters=()=>({storage:renderer.info.memory.storageAttributes,storageBytes:renderer.info.memory.storageAttributesSize,indirect:renderer.info.memory.indirectStorageAttributes,indirectBytes:renderer.info.memory.indirectStorageAttributesSize});
   s.before=counters();
   renderer.setSize(side,side,false);renderer.setClearColor(0x000000,1);
+  let recordings=0;
+  const begin=renderer.backend.beginBundle;
+  renderer.backend.beginBundle=function(...args){recordings++;return begin.apply(this,args);};
+  let previousHandles=[];
+  for(let life=0;life<8;life++){
+  const report={life,before:counters(),frames:[],recordingsBefore:recordings};
+  s.lifetimes.push(report);
+  s.phase='create-'+life;
+  let geometry,object,material,target;
+  const attrs=[],kernels=[];
+  try{
   const source=new Float32Array(size*4);
   for(let i=0;i<size;i++){source[i*4]=i%side+0.5;source[i*4+1]=Math.floor(i/side)+0.5;source[i*4+3]=i;}
   const output=new StorageBufferAttribute(size,4);attrs.push(output);
@@ -32,10 +42,13 @@ async function run(){
   material.positionNode=positionGeometry.add(compact.element(instanceIndex).xyz);
   object=new InstancedMesh(geometry,material,size);object.frustumCulled=false;
   const scene=new Scene(),camera=new OrthographicCamera(0,side,side,0,0.1,10);
-  camera.position.z=2;scene.add(object);
+  camera.position.z=2;
+  if(mode==='gpu-bundle'){
+   const group=new BundleGroup();group.static=false;group.add(object);scene.add(group);
+  }else scene.add(object);
   target=new RenderTarget(side,side,{depthBuffer:false});
   let args,reset,cull,lower,upper;
-  if(mode==='gpu'){
+  if(mode!=='cpu'){
    const input=new StorageBufferAttribute(source,4);attrs.push(input);
    args=new IndirectStorageBufferAttribute(new Uint32Array([6,0,0,0,0]),1);attrs.push(args);
    geometry.setIndirect(args);
@@ -52,7 +65,7 @@ async function run(){
    kernels.push(reset,cull);
   }
   function draw(lo,hi){
-   if(mode==='gpu'){
+   if(mode!=='cpu'){
     lower.value=lo;upper.value=hi;
     renderer.compute(reset);
     renderer.compute(cull);
@@ -71,7 +84,8 @@ async function run(){
    renderer.setRenderTarget(target);renderer.render(scene,camera);
   }
   async function verify(lo,hi,label){
-   s.phase='verify-'+label;
+   s.phase='verify-'+life+'-'+label;
+   const beforeRecording=recordings;
    draw(lo,hi);
    const expected=(hi-lo)*side;
    const pixels=await renderer.readRenderTargetPixelsAsync(target,0,0,side,side);
@@ -81,7 +95,7 @@ async function run(){
     const x=i%side,v=x>=lo&&x<hi?255:0;
     for(let k=0;k<4;k++)if(Math.abs(pixels[i*4+k]-(k===3?255:v))>2){pixelErrors++;break;}
    }
-   const command=mode==='gpu'?Array.from(new Uint32Array(await renderer.getArrayBufferAsync(args))):null;
+   const command=mode!=='cpu'?Array.from(new Uint32Array(await renderer.getArrayBufferAsync(args))):null;
    const actual=command?command[1]:object.count;
    const values=new Float32Array(await renderer.getArrayBufferAsync(output));
    const seen=new Uint8Array(size);
@@ -94,41 +108,38 @@ async function run(){
    }
    const commandCorrect=!command||command.length===5&&command[0]===6&&command[2]===0&&command[3]===0&&command[4]===0;
    const f={label,lo,hi,expected,actual,command,pixelErrors,dataErrors,commandCorrect,correct:expected===actual&&pixelErrors===0&&dataErrors===0&&commandCorrect};
-   s.checks.push(f);check(f.correct,'Spatial mismatch '+JSON.stringify(f));
+   f.recordings=recordings-beforeRecording;
+   report.frames.push(f);s.checks.push(f);
+   check(f.correct,'Spatial mismatch '+JSON.stringify(f));
   }
-  const cases=[[0,side],[side/4,side/2],[side,side],[side/2,side],[1,2],[0,side]];
-  for(let i=0;i<cases.length;i++)await verify(...cases[i],'initial-'+i);
-  const widthFor=ratio=>ratio==='full'?side:ratio==='quarter'?side/4:1;
-  for(const ratio of ['full','quarter','sparse']){
-   s.phase='timing-'+ratio;
-   const width=widthFor(ratio),windowFor=i=>{const lo=(i*17)%(side-width+1);return [lo,lo+width];};
-   for(let i=0;i<4;i++)draw(...windowFor(i));
+  const offset=(life*7)%(side-side/4+1);
+  const cases=[[0,side],[offset,offset+side/4],[side,side],[side/2,side],[life,life+1],[0,side]];
+  for(let i=0;i<cases.length;i++)await verify(...cases[i],'frame-'+i);
+  if(mode==='gpu-bundle')check(report.frames.every((f,i)=>f.recordings===(i===0?1:0)),'Bundle rerecorded unexpectedly');
+  else check(report.frames.every(f=>f.recordings===0),'Unexpected bundle recording');
+  const handles=attrs.map(attr=>renderer.backend.get(attr).buffer);
+  report.handlesDistinct=handles.every(h=>h&&!previousHandles.includes(h))&&new Set(handles).size===handles.length;
+  check(report.handlesDistinct,'Expected newly allocated storage handles');
+  previousHandles=handles;
+  report.active=counters();
+  }finally{
+   s.phase='cleanup-'+life;
+   renderer.setRenderTarget(null);geometry?.setIndirect(null);
+   for(const k of kernels)k.dispose();
+   for(const attr of attrs)attr.dispose();
+   object?.dispose();geometry?.dispose();material?.dispose();target?.dispose();
    await device.queue.onSubmittedWorkDone();
-   const blocks=[];
-   for(let b=0;b<5;b++){
-    const start=performance.now();
-    for(let i=0;i<8;i++)draw(...windowFor(b*8+i));
-    const submitted=performance.now();
-    await device.queue.onSubmittedWorkDone();
-    const end=performance.now();
-    blocks.push({frames:8,submissionMs:(submitted-start)/8,completionMs:(end-start)/8});
-   }
-   s.timings.push({ratio,width,blocks});
-   await verify(...windowFor(39),'after-'+ratio);
+   report.after=counters();
+   report.remaining=attrs.map(attr=>renderer.info.memoryMap.has(attr));
+   report.backendRemaining=attrs.map(attr=>renderer.backend.has(attr));
   }
-  s.phase='cleanup';
-  renderer.setRenderTarget(null);geometry.setIndirect(null);
-  for(const k of kernels)k.dispose();
-  for(const attr of attrs)attr.dispose();
-  object.dispose();geometry.dispose();material.dispose();target.dispose();
-  await device.queue.onSubmittedWorkDone();
-  s.after=counters();s.remaining=attrs.map(attr=>renderer.info.memoryMap.has(attr));
-  check(JSON.stringify(s.before)===JSON.stringify(s.after)&&!s.remaining.some(Boolean),'Storage cleanup mismatch');
+  check(JSON.stringify(report.before)===JSON.stringify(report.after)&&!report.remaining.some(Boolean)&&!report.backendRemaining.some(Boolean),'Storage cleanup mismatch '+JSON.stringify(report));
+  report.passed=true;
+  }
+  s.after=counters();
+  check(JSON.stringify(s.before)===JSON.stringify(s.after),'Session cleanup mismatch');
  }finally{
   renderer.setRenderTarget(null);
-  for(const k of kernels)k.dispose();
-  for(const attr of attrs)attr.dispose();
-  object?.dispose();geometry?.dispose();material?.dispose();target?.dispose();
   if(scoped){s.validation=(await device.popErrorScope())?.message??null;}
   if(device&&uncaptured)device.removeEventListener('uncapturederror',uncaptured);
   await renderer.dispose();
