@@ -93,4 +93,18 @@ export default RGBShiftNode;
  * @param {number|Node<float>} [angle=0] - Defines in which direction colors are shifted.
  * @returns {RGBShiftNode}
  */
-export const rgbShift = ( node, amount, angle ) => new RGBShiftNode( convertToTexture( node ), amount, angle );
+export const rgbShift = ( node, amount, angle ) => {
+
+	const textureNode = convertToTexture( node );
+	const effect = new RGBShiftNode( textureNode, amount, angle );
+
+	// Only release the intermediate texture created by this helper.
+	if ( textureNode.isRTTNode === true && textureNode !== node && node.isPassNode !== true ) {
+
+		effect.addEventListener( 'dispose', () => textureNode.dispose() );
+
+	}
+
+	return effect;
+
+};

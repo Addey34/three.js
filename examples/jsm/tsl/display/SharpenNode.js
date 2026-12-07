@@ -281,4 +281,18 @@ export default SharpenNode;
  * @param {(boolean|Node<bool>)} [denoise=false] - Whether to attenuate sharpening in noisy areas.
  * @returns {SharpenNode}
  */
-export const sharpen = ( node, sharpness, denoise ) => new SharpenNode( convertToTexture( node ), sharpness, denoise );
+export const sharpen = ( node, sharpness, denoise ) => {
+
+	const textureNode = convertToTexture( node );
+	const effect = new SharpenNode( textureNode, sharpness, denoise );
+
+	// Only release the intermediate texture created by this helper.
+	if ( textureNode.isRTTNode === true && textureNode !== node && node.isPassNode !== true ) {
+
+		effect.addEventListener( 'dispose', () => textureNode.dispose() );
+
+	}
+
+	return effect;
+
+};

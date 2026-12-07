@@ -153,11 +153,16 @@ export default ChromaticAberrationNode;
  */
 export const chromaticAberration = ( node, strength = 1.0, center = null, scale = 1.1 ) => {
 
-	return new ChromaticAberrationNode(
-		convertToTexture( node ),
-		nodeObject( strength ),
-		nodeObject( center ),
-		nodeObject( scale )
-	);
+	const textureNode = convertToTexture( node );
+	const effect = new ChromaticAberrationNode( textureNode, nodeObject( strength ), nodeObject( center ), nodeObject( scale ) );
+
+	// Only release the intermediate texture created by this helper.
+	if ( textureNode.isRTTNode === true && textureNode !== node && node.isPassNode !== true ) {
+
+		effect.addEventListener( 'dispose', () => textureNode.dispose() );
+
+	}
+
+	return effect;
 
 };
