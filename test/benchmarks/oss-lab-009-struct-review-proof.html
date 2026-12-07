@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><title>LAB-009 exact regression proof</title>
+<link rel="icon" href="data:,">
+<script src="https://cdn.jsdelivr.net/npm/qunit@2.25.0/qunit/qunit.min.js"></script>
+<script>QUnit.config.autostart=false;QUnit.config.filter='Shared struct layout members across shader stages';</script>
+<script type="importmap">{"imports":{"three":"../../src/Three.js","three/webgpu":"../../src/Three.WebGPU.js","three/tsl":"../../src/Three.TSL.js"}}</script>
+<script>window.lab009Proof={ready:false,error:null,adapters:{},tests:[],assertions:[],gpuErrors:[]};</script>
+<script type="module">
+const s=window.lab009Proof;
+try{
+ await import('../unit/src/nodes/tsl/TSLFnLayout.tests.js');
+ const {getSharedRenderer}=await import('../unit/src/nodes/tsl/gpu-test-utils.js');
+ const gpu=await getSharedRenderer('webgpu'),gl=await getSharedRenderer('webgl');
+ if(!gpu?.backend.isWebGPUBackend||gpu.backend.compatibilityMode===true||!gl||gl.backend.isWebGPUBackend)throw Error('Both native backends required');
+ const device=gpu.backend.device,context=gl.backend.gl;
+ const ext=context.getExtension('WEBGL_debug_renderer_info');
+ s.adapters.webgpu=Object.fromEntries(['vendor','architecture','device','description','isFallbackAdapter'].map(k=>[k,device.adapterInfo?.[k]??null]));
+ s.adapters.webgl=ext?context.getParameter(ext.UNMASKED_RENDERER_WEBGL):context.getParameter(context.RENDERER);
+ if(s.adapters.webgpu.vendor?.toLowerCase()!=='nvidia'||s.adapters.webgpu.isFallbackAdapter!==false||!s.adapters.webgpu.architecture||!/nvidia/i.test(s.adapters.webgl))throw Error('Physical NVIDIA required');
+ device.addEventListener('uncapturederror',e=>s.gpuErrors.push(e.error.message));
+ QUnit.log(a=>s.assertions.push({name:a.name,message:a.message,result:a.result,actual:a.actual,expected:a.expected}));
+ QUnit.on('testEnd',t=>s.tests.push({name:t.name,status:t.status,errors:t.errors.map(e=>e.message)}));
+ QUnit.on('runEnd',()=>{s.glError=context.getError();s.ready=true;});
+ QUnit.start();
+}catch(e){s.error=String(e.stack??e);s.ready=true;}
+</script></html>
