@@ -26,5 +26,7 @@ import './addons/tsl/WebGLNodesHandler.tests.js';
 import './addons/tsl/ClusteredLightsNode.tests.js';
 import './addons/tsl/DenoiseNode.tests.js';
 import './addons/tsl/EffectInputOwnership.tests.js';
+import './addons/tsl/ChromaticAberrationNode.tests.js';
+import './addons/tsl/BilateralBlurNode.tests.js';
 import './addons/postprocessing/GTAOPass.tests.js';
 import './addons/pipelines/MeshletDrawingPipeline.tests.js';

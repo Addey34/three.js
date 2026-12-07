@@ -11,7 +11,10 @@ import { fsr1 } from '../../../../examples/jsm/tsl/display/FSR1Node.js';
 import { lensflare } from '../../../../examples/jsm/tsl/display/LensflareNode.js';
 import { dof } from '../../../../examples/jsm/tsl/display/DepthOfFieldNode.js';
 
-const effects = { smaa, fxaa, gaussianBlur, afterImage, rgbShift, sharpen, sobel, fsr1, lensflare, dof: node => dof( node, float( - 2 ) ) };
+import { chromaticAberration } from '../../../../examples/jsm/tsl/display/ChromaticAberrationNode.js';
+import { bilateralBlur } from '../../../../examples/jsm/tsl/display/BilateralBlurNode.js';
+
+const effects = { chromaticAberration, bilateralBlur: node => bilateralBlur( node, null, 1, 10 ), smaa, fxaa, gaussianBlur, afterImage, rgbShift, sharpen, sobel, fsr1, lensflare, dof: node => dof( node, float( - 2 ) ) };
 
 export default QUnit.module( 'Addons', () => {
 

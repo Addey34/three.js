@@ -1,5 +1,5 @@
 import { RenderTarget, Vector2, NodeMaterial, RendererUtils, QuadMesh, Node, NodeUpdateType } from 'three/webgpu';
-import { Fn, float, uv, uniform, convertToTexture, vec2, vec4, passTexture, luminance, abs, exp, max, context } from 'three/tsl';
+import { Fn, float, uv, uniform, convertToTexture, vec2, vec4, passTexture, luminance, abs, exp, max, context, texture } from 'three/tsl';
 
 const _quadMesh = /*@__PURE__*/ new QuadMesh();
 
@@ -77,15 +77,6 @@ class BilateralBlurNode extends Node {
 		this._invSize = uniform( new Vector2() );
 
 		/**
-		 * Bilateral blur is applied in two passes (horizontal, vertical).
-		 * This node controls the direction of each pass.
-		 *
-		 * @private
-		 * @type {UniformNode<vec2>}
-		 */
-		this._passDirection = uniform( new Vector2() );
-
-		/**
 		 * The render target used for the horizontal pass.
 		 *
 		 * @private
@@ -118,7 +109,14 @@ class BilateralBlurNode extends Node {
 		 * @private
 		 * @type {?NodeMaterial}
 		 */
-		this._material = null;
+		this._hMaterial = null;
+
+		/**
+		 * The material for the vertical pass.
+		 * @private
+		 * @type {?NodeMaterial}
+		 */
+		this._vMaterial = null;
 
 		/**
 		 * The `updateBeforeType` is set to `NodeUpdateType.FRAME` since the node renders
@@ -169,12 +167,9 @@ class BilateralBlurNode extends Node {
 
 		//
 
-		const textureNode = this.textureNode;
-		const map = textureNode.value;
+		const map = this.textureNode.value;
 
-		const currentTexture = textureNode.value;
-
-		_quadMesh.material = this._material;
+		_quadMesh.material = this._hMaterial;
 
 		this.setSize( map.image.width, map.image.height );
 
@@ -187,24 +182,19 @@ class BilateralBlurNode extends Node {
 
 		renderer.setRenderTarget( this._horizontalRT );
 
-		this._passDirection.value.set( 1, 0 );
-
 		_quadMesh.name = 'Bilateral Blur / Horizontal';
 		_quadMesh.render( renderer );
 
 		// vertical
 
-		textureNode.value = this._horizontalRT.texture;
-		renderer.setRenderTarget( this._verticalRT );
+		_quadMesh.material = this._vMaterial;
 
-		this._passDirection.value.set( 0, 1 );
+		renderer.setRenderTarget( this._verticalRT );
 
 		_quadMesh.name = 'Bilateral Blur / Vertical';
 		_quadMesh.render( renderer );
 
 		// restore
-
-		textureNode.value = currentTexture;
 
 		RendererUtils.restoreRendererState( renderer, _rendererState );
 
@@ -236,15 +226,15 @@ class BilateralBlurNode extends Node {
 		const uvNode = uv();
 		const directionNode = vec2( this.directionNode || 1 );
 
-		const sampleTexture = ( uv ) => textureNode.sample( uv );
+		const blur = Fn( ( [ textureNode, passDirection ] ) => {
 
-		const blur = Fn( () => {
+			const sampleTexture = ( uv ) => textureNode.sample( uv );
 
 			const kernelSize = this.sigma * 2 + 3;
 			const spatialCoefficients = this._getSpatialCoefficients( kernelSize );
 
 			const invSize = this._invSize;
-			const direction = directionNode.mul( this._passDirection );
+			const direction = directionNode.mul( passDirection );
 
 			// Sample center pixel
 			const centerColor = sampleTexture( uvNode ).toVar();
@@ -301,16 +291,26 @@ class BilateralBlurNode extends Node {
 
 		//
 
-		const material = this._material || ( this._material = new NodeMaterial() );
-		material.contextNode = context( builder.getSharedContext() );
-		material.fragmentNode = blur();
-		material.name = 'Bilateral_blur';
-		material.needsUpdate = true;
+		const hTextureNode = textureNode;
+
+		this._hMaterial = this._hMaterial || new NodeMaterial();
+		this._hMaterial.contextNode = context( builder.getSharedContext() );
+		this._hMaterial.fragmentNode = blur( hTextureNode, vec2( 1, 0 ) );
+		this._hMaterial.name = 'Bilateral_blur_horizontal';
+		this._hMaterial.needsUpdate = true;
+
+		const vTextureNode = texture( this._horizontalRT.texture, uv() );
+
+		this._vMaterial = this._vMaterial || new NodeMaterial();
+		this._vMaterial.fragmentNode = blur( vTextureNode, vec2( 0, 1 ) );
+		this._vMaterial.name = 'Bilateral_blur_vertical';
+		this._vMaterial.needsUpdate = true;
 
 		//
 
 		const properties = builder.getNodeProperties( this );
-		properties.textureNode = textureNode;
+		properties.hTextureNode = hTextureNode;
+		properties.vTextureNode = vTextureNode;
 
 		//
 
@@ -329,7 +329,15 @@ class BilateralBlurNode extends Node {
 		this._horizontalRT.dispose();
 		this._verticalRT.dispose();
 
-		if ( this._material !== null ) this._material.dispose();
+		if ( this._hMaterial !== null ) {
+
+			this._hMaterial.dispose();
+			this._vMaterial.dispose();
+
+			this._hMaterial = null;
+			this._vMaterial = null;
+
+		}
 
 	}
 
@@ -374,4 +382,18 @@ export default BilateralBlurNode;
  * @param {number} sigmaColor - Controls the intensity kernel. Higher values allow more color difference to be blurred together.
  * @returns {BilateralBlurNode}
  */
-export const bilateralBlur = ( node, directionNode, sigma, sigmaColor ) => new BilateralBlurNode( convertToTexture( node ), directionNode, sigma, sigmaColor );
+export const bilateralBlur = ( node, directionNode, sigma, sigmaColor ) => {
+
+	const textureNode = convertToTexture( node );
+	const effect = new BilateralBlurNode( textureNode, directionNode, sigma, sigmaColor );
+
+	// Only release the intermediate texture created by this helper.
+	if ( textureNode.isRTTNode === true && textureNode !== node && node.isPassNode !== true ) {
+
+		effect.addEventListener( 'dispose', () => textureNode.dispose() );
+
+	}
+
+	return effect;
+
+};
