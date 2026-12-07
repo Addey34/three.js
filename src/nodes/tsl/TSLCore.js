@@ -542,19 +542,26 @@ class ShaderCallNodeInternal extends Node {
 				// actual argument's type in this stage before compiling a layout
 				// function that accesses members of a known struct.
 				const types = builder.types;
-				const knownStruct = ( Object.hasOwn( types.vertex, type ) && types.vertex[ type ]?.isStructTypeNode === true ) ||
-					( Object.hasOwn( types.fragment, type ) && types.fragment[ type ]?.isStructTypeNode === true ) ||
-					( Object.hasOwn( types.compute, type ) && types.compute[ type ]?.isStructTypeNode === true );
+				const stageTypes = types[ builder.shaderStage ];
+				let structType = Object.hasOwn( stageTypes, type ) ? stageTypes[ type ] : null;
 
-				if ( knownStruct ) {
+				if ( structType?.isStructTypeNode !== true ) {
 
-					rawParameter.getNodeType( builder );
+					const knownStruct = ( Object.hasOwn( types.vertex, type ) && types.vertex[ type ]?.isStructTypeNode === true ) ||
+						( Object.hasOwn( types.fragment, type ) && types.fragment[ type ]?.isStructTypeNode === true ) ||
+						( Object.hasOwn( types.compute, type ) && types.compute[ type ]?.isStructTypeNode === true );
 
-					const structType = builder.getStructTypeNode( type );
+					if ( knownStruct ) {
 
-					if ( structType?.isStructTypeNode === true ) builder.addInclude( structType );
+						rawParameter.getNodeType( builder );
+
+						structType = builder.getStructTypeNode( type );
+
+					}
 
 				}
+
+				if ( structType?.isStructTypeNode === true ) builder.addInclude( structType );
 
 			};
 
