@@ -6,16 +6,16 @@ import { createServer } from '../../utils/server.js';
 import puppeteer from 'puppeteer';
 const git=(...args)=>execFileSync('git',args,{encoding:'utf8'}).trim();
 const base='ac926522cc6c56dbf89c9d914791da28367b4b31';
-assert.equal(git('diff','--name-only','f73b8c19a01f059355b689f315e08a558cdf4e09','HEAD','--','src','examples/jsm'),'');
+assert.equal(git('diff','--name-only','502617d335b17f57d86c538316583988db9b26a5','HEAD','--','src','examples/jsm'),'src/nodes/display/PassNode.js');
 assert.equal(git('diff','--name-only','HEAD','--','src','examples/jsm','test/benchmarks'),'');
-const out='oss-lab011-history-boundaries-results';await mkdir(out);
+const out='oss-lab011-borrowed-history-results';await mkdir(out,{recursive:true});
 const server=createServer(),reports=[];let browser,active=null;
 await new Promise((ok,fail)=>{server.once('error',fail);server.listen(0,'127.0.0.1',ok);});
 try{
  for(const backend of ['webgpu','webgl']){
   browser=await puppeteer.launch({headless:false});
   try{
-   for(const mode of ['resize','sample','mrt','borrowed','borrowed-history']){
+   for(const mode of ['resize','sample','mrt','borrowed','borrowed-history','borrowed-history-odd']){
     active={backend,mode,logs:[]};console.log('LAB011_CASE '+JSON.stringify({backend,mode}));
     const page=await browser.newPage();
     try{
@@ -35,7 +35,8 @@ try{
      }
      assert(state?.ready,'Readiness deadline exceeded');
      assert.equal(state.error,null);assert.equal(state.backend,backend);
-     assert.equal(state.cycles.length,mode==='resize'?3:1);assert.deepEqual(state.gpuErrors,[]);
+     assert.equal(state.cycles.length,mode==='resize'?3:1);assert.equal(state.cycles.flatMap(c=>c.frames).length,mode==='resize'?12:mode==='borrowed-history-odd'?3:4);assert.deepEqual(state.gpuErrors,[]);
+     if(mode.startsWith('borrowed'))assert.equal(state.ownerReused,true);
      assert(!active.logs.some(x=>x.type==='error'||x.type==='pageerror'),JSON.stringify(active.logs));
      reports.push({...active,state});active=null;
     }catch(e){reports.push({...active,error:String(e.stack??e)});console.error('LAB011_CASE_FAILURE '+JSON.stringify({backend,mode,error:String(e.message??e),phase:active?.state?.phase,failedPhase:active?.state?.failedPhase}));active=null;}finally{await page.close();}
@@ -43,10 +44,10 @@ try{
    }
   }finally{await browser.close();browser=null;}
  }
- const summary=reports.filter(r=>!r.error).map(r=>({backend:r.backend,mode:r.mode,adapter:r.state.adapter,frames:r.state.cycles.flatMap(c=>c.frames).length,sizes:r.state.cycles.map(c=>[c.w,c.h]),remaining:r.state.remaining,borrowedPreserved:r.state.borrowedPreserved,afterTargetCleanup:r.state.afterTargetCleanup}));
+ const summary=reports.filter(r=>!r.error).map(r=>({backend:r.backend,mode:r.mode,adapter:r.state.adapter,frames:r.state.cycles.flatMap(c=>c.frames).length,sizes:r.state.cycles.map(c=>[c.w,c.h]),remaining:r.state.remaining,borrowedPreserved:r.state.borrowedPreserved,ownerReused:r.state.ownerReused??null,afterTargetCleanup:r.state.afterTargetCleanup}));
  const failures=reports.filter(r=>r.error).map(r=>({backend:r.backend,mode:r.mode,error:r.error,phase:r.state?.failedPhase??r.state?.phase}));
  const ownershipFailures=summary.filter(r=>r.remaining.length!==0||r.borrowedPreserved===false||Object.values(r.afterTargetCleanup).some(x=>x!==0));
  console.log('OSS_LAB011_BOUNDARIES_CAPTURED '+JSON.stringify({pages:reports.length,completed:summary.length,failures,ownershipFailures,summary}));
- assert.equal(reports.length,10);assert.equal(failures.length,0,'Rendering diagnostic incomplete');assert.equal(ownershipFailures.length,0,'Ownership qualification incomplete');
+ assert.equal(reports.length,12);assert.equal(failures.length,0,'Rendering diagnostic incomplete');assert.equal(ownershipFailures.length,0,'Ownership qualification incomplete');
  console.log('OSS_LAB011_BOUNDARIES_PASS');
 }finally{await writeFile(out+'/result.json',JSON.stringify({head:git('rev-parse','HEAD'),active,reports},null,2));if(browser)await browser.close();await new Promise(ok=>server.close(ok));}
