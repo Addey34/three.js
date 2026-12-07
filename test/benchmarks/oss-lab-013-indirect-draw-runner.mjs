@@ -7,9 +7,10 @@ import puppeteer from 'puppeteer';
 
 const git=(...args)=>execFileSync('git',args,{encoding:'utf8'}).trim();
 const base='ac926522cc6c56dbf89c9d914791da28367b4b31';
-assert.equal(git('diff','--name-only',base,'HEAD','--','src'),'','Original engine required');
+assert.equal(git('diff','--name-only',base,'HEAD','--','src'),'src/renderers/common/Renderer.js');
+assert.equal(git('rev-parse','HEAD:src/renderers/common/Renderer.js'),'b8f9ce385d9bb325e5c27b90ca87c7fa767714b9');
 assert.equal(git('status','--porcelain','--untracked-files=no'),'');
-const dir='oss-lab013-indirect-draw-results';
+const dir='oss-lab013-indirect-draw-candidate-results';
 await mkdir(dir,{recursive:true});
 const server=createServer(),reports=[];
 let browser;
@@ -45,13 +46,17 @@ try{
  }
  const frames=reports.flatMap(r=>r.state?.frames??[]);
  const summary={head:git('rev-parse','HEAD'),pages:reports.length,captured:reports.filter(r=>r.captured).length,conformant:reports.filter(r=>r.conformant).length,frames:frames.length,pixelChecks:frames.reduce((n,f)=>n+f.actual.length,0),correctPixels:frames.filter(f=>f.pixelCorrect).length,correctData:frames.filter(f=>f.dataCorrect).length,validationErrors:frames.filter(f=>f.validation).length,frameErrors:frames.filter(f=>f.error).length,reports};
- console.log('OSS_LAB013_INDIRECT_DRAW_CAPTURED '+JSON.stringify(summary));
+ console.log('OSS_LAB013_INDIRECT_DRAW_CANDIDATE_CAPTURED '+JSON.stringify(summary));
  assert.equal(summary.pages,12);
  assert.equal(summary.captured,12,'Incomplete diagnostic capture');
  assert.equal(summary.frames,72);
- if(summary.conformant===12)console.log('OSS_LAB013_INDIRECT_DRAW_CONFORMANT');
- else console.log('OSS_LAB013_INDIRECT_DRAW_DIVERGENCES_RECORDED');
- console.log('OSS_LAB013_INDIRECT_DRAW_CAPTURE_PASS');
+ assert.equal(summary.conformant,12,'Candidate not conformant');
+ assert.equal(summary.pixelChecks,288);
+ assert.equal(summary.correctPixels,72);
+ assert.equal(summary.correctData,72);
+ assert.equal(summary.validationErrors,0);
+ assert.equal(summary.frameErrors,0);
+ console.log('OSS_LAB013_INDIRECT_DRAW_CANDIDATE_PASS');
 }finally{
  await writeFile(dir+'/result.json',JSON.stringify({head:git('rev-parse','HEAD'),reports},null,2));
  if(browser)await browser.close();
