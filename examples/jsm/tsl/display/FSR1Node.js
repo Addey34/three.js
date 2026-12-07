@@ -478,4 +478,18 @@ export default FSR1Node;
  * @param {(boolean|Node<bool>)} [denoise=false] - Whether to attenuate RCAS sharpening in noisy areas.
  * @returns {FSR1Node}
  */
-export const fsr1 = ( node, sharpness, denoise ) => new FSR1Node( convertToTexture( node ), sharpness, denoise );
+export const fsr1 = ( node, sharpness, denoise ) => {
+
+	const textureNode = convertToTexture( node );
+	const effect = new FSR1Node( textureNode, sharpness, denoise );
+
+	// Only release the intermediate texture created by this helper.
+	if ( textureNode.isRTTNode === true && textureNode !== node && node.isPassNode !== true ) {
+
+		effect.addEventListener( 'dispose', () => textureNode.dispose() );
+
+	}
+
+	return effect;
+
+};
