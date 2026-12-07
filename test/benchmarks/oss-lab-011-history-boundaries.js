@@ -7,7 +7,7 @@ const check=(v,m)=>{if(!v)throw Error(m);};
 async function run(){
  const renderer=new THREE.WebGPURenderer({antialias:false,forceWebGL:backend==='webgl'});
  let device,gl,scenePass,pipeline,target,owner,geometry,material;
- const glWitnesses=[];
+ const glWitnesses=[],resolveWitnesses=[];
  s.sampleWitnesses=[];
  const counts=()=>({textures:renderer.info.memory.textures,texturesSize:renderer.info.memory.texturesSize,renderTargets:renderer.info.memory.renderTargets});
  const tracked=t=>!!t&&renderer.info.memoryMap.has(t);
@@ -27,6 +27,19 @@ async function run(){
    s.adapter={renderer:ext?gl.getParameter(ext.UNMASKED_RENDERER_WEBGL):gl.getParameter(gl.RENDERER)};
    check(/nvidia/i.test(s.adapter.renderer)&&!/swiftshader|llvmpipe|software/i.test(s.adapter.renderer),'Physical NVIDIA required');
    s.sharedMSAAExtension=!!gl.getExtension('WEBGL_multisampled_render_to_texture');
+   let activeResolve=null;
+   const originalBlit=gl.blitFramebuffer;
+   gl.blitFramebuffer=function(...args){
+    if(activeResolve!==null)activeResolve.blits++;
+    return originalBlit.apply(this,args);
+   };
+   const originalResolve=renderer.backend._resolveRenderTarget;
+   renderer.backend._resolveRenderTarget=function(descriptor){
+    if(!scenePass||descriptor.renderTarget!==scenePass.renderTarget)return originalResolve.call(this,descriptor);
+    const witness={blits:0};
+    activeResolve=witness;
+    try{return originalResolve.call(this,descriptor);}finally{resolveWitnesses.push(witness);activeResolve=null;}
+   };
    const original=renderer.backend._setFramebuffer;
    renderer.backend._setFramebuffer=function(descriptor){
     const result=original.call(this,descriptor);
@@ -89,7 +102,7 @@ async function run(){
      pipeline.needsUpdate=true;
     }
     renderer.setRenderTarget(target);
-    glWitnesses.length=0;
+    glWitnesses.length=0;resolveWitnesses.length=0;
     if(device)device.pushErrorScope('validation');
     let validation=null;
     try{
@@ -99,7 +112,7 @@ async function run(){
      s.phase='readback-'+frame;
      const pixel=Array.from(await renderer.readRenderTargetPixelsAsync(target,Math.floor(w/2),Math.floor(h/2),1,1));
      const expected=[...(samplePrevious?colors[f-1]:colors[f]).map(x=>255*x),255];
-     check(pixel.length===4&&pixel.every((v,k)=>Math.abs(v-expected[k])<=2),'Pixel mismatch '+JSON.stringify({pixel,expected,frame}));
+
      for(const pair of pairs){
       check(pair.current.value===pair.textures[(frame+1)%2]&&pair.previous.value===pair.textures[frame%2],'History parity '+pair.name);
      }
@@ -113,10 +126,15 @@ async function run(){
       s.sampleWitnesses.push({frame,shared,colorSamples,depthSamples});
       check(colorSamples.every(v=>v===samples)&&depthSamples===samples,'Unexpected WebGPU samples '+JSON.stringify(s.sampleWitnesses.at(-1)));
      }else{
-      const expectedSamples=shared&&!s.sharedMSAAExtension?0:samples;
-      s.sampleWitnesses.push({frame,shared,expectedSamples,actual:[...glWitnesses]});
+      const extensionUsed=renderer.backend._useMultisampledExtension(rt);
+      const expectedSamples=shared&&!extensionUsed?0:samples;
+      const expectedBlits=expectedSamples>0&&!extensionUsed?rt.textures.length:0;
+      const blits=resolveWitnesses.reduce((n,w)=>n+w.blits,0);
+      s.sampleWitnesses.push({frame,shared,extensionUsed,expectedSamples,actual:[...glWitnesses],expectedBlits,blits,resolves:resolveWitnesses.length,pixel,expected});
       check(glWitnesses.length>0&&glWitnesses.every(v=>v===expectedSamples),'Unexpected WebGL samples '+JSON.stringify(s.sampleWitnesses.at(-1)));
+      check(resolveWitnesses.length===1&&blits===expectedBlits,'Unexpected WebGL resolve '+JSON.stringify(s.sampleWitnesses.at(-1)));
      }
+     check(pixel.length===4&&pixel.every((v,k)=>Math.abs(v-expected[k])<=2),'Pixel mismatch '+JSON.stringify({pixel,expected,frame}));
      frames.push({frame,pixel,expected,counts:counts(),textures:unique.map(t=>({id:t.id,tracked:tracked(t),width:t.image?.width,height:t.image?.height,owner:t.renderTarget===scenePass.renderTarget?'pass':t.renderTarget===owner?'borrowed':t.renderTarget===null?'detached':'other'}))});
     }finally{if(device)validation=(await device.popErrorScope())?.message??null;}
     check(!validation,'GPU validation '+validation);
