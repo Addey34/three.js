@@ -1,4 +1,4 @@
-import { WebGLRenderer } from 'three';
+import { WebGLRenderer, WebGLRenderTarget } from 'three';
 import { WebGPURenderer, MeshBasicNodeMaterial, MeshBasicMaterial, Mesh, InstancedMesh, PlaneGeometry, Float32BufferAttribute, Matrix4, Scene, OrthographicCamera, RenderTarget } from 'three/webgpu';
 
 const params=new URLSearchParams(location.search);
@@ -42,7 +42,8 @@ async function run(){
   const scene=new Scene(),camera=new OrthographicCamera(-4,4,2,-2,0.1,10);
   camera.position.z=2;
   scene.add(object);
-  target=new RenderTarget(64,32,{depthBuffer:false});
+  target=classic?new WebGLRenderTarget(64,32,{depthBuffer:false}):new RenderTarget(64,32,{depthBuffer:false});
+  check(!classic||target.isWebGLRenderTarget===true,'Classic renderer requires WebGLRenderTarget');
   const write=(index,weight)=>{source.morphTargetInfluences[0]=weight;object.setMorphAt(index,source);};
   if(mode==='cold')object.count=2;
   write(0,0);write(1,1);
