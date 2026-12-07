@@ -1,0 +1,18 @@
+# LAB-008 — Final evidence and review boundary
+
+## Decision
+QUALIFIED_GENERIC_EXTERNAL_TEXTURE_FIX; RENDER_TARGET_API_RESEARCH_ONLY.
+Do not submit upstream without owner approval. The minimal candidate is cc89c9951e5a54542b23b2c0fc593e365e1c6a1c, branch experiment/lab-008-external-minimal-review. It changes WebGPUUtils.js and WebGPUBackend.tests.js only, relative to ac926522cc6c56dbf89c9d914791da28367b4b31. The generic fix honors the real sample count of an externally supplied multisampled GPUTexture; it does not expose a RenderTarget's private attachment as a public API.
+
+## Evidence ledger
+All hardware results below are from user-provided terminal output, not independently retrieved raw JSON. NVIDIA Blackwell, nonfallback, native WebGPU. Three repetitions for B–F.
+- B f70c0a9c85551fedc8fdfa504e5bbc16af3585cb: 6 positive configurations, raw sample values .2/.4/.6/.8; normal TSL sees primary (.498039 red with resolve, green sentinel without). Engine render also verified.
+- C 6aba63f598c86a0a85b36fde0621cd3488bd6960: direct-primary prototype, 12 cases, RGBA8 and RGBA16F, four separate TSL reads, one rather than two color allocations when unresolved.
+- D b3fec3dd21745ac02e485ea6292701342d9c02d1: 21 positive cases, 24 diagnostics. HDR weighted expected 2.425 actual 2.423828125, resize and dispose/reinit successful. Changing resolveColorBuffer or storeMultisampledColorBuffer without recreation yielded actual sampleCount=4, expected=1; do not promote direct-primary design.
+- E 3c9d773d70c5a85719e17371633e6203af8f6390: 12 cases, 48 individual TSL reads, 12 mixed primary/sample reads, 12 alias disposal ownership witnesses, 6 RGBA8 primary CPU reads.
+- F 742ae3f467b77348a88f4f8f9faadbac82c9bedf: narrow metadata patch; 45 positive cases (12 repeated E, 30 explicitly refreshed lifetime phases, 3 ordinary external controls), plus rejection checks. Official npm test 2056 core +161 addons, 1 TODO, no failed tests.
+- G cc89c9951e5a54542b23b2c0fc593e365e1c6a1c: npm test lint PASS, 2058 core +161 addons, 1 TODO, 0 failures. Warnings include deprecations, addon HTTP 404 and Windows process cleanup; not investigated.
+- H b8b1a4c0fd0f084845ccdfeb1a242947a88139e7: differential harness on exact three WebGPUBackend QUnit tests with real NVIDIA GPU, no fallback. Baseline SHA256 54ee6e65519d66aa708585eb92ec1f99f494f7a06b83d2845913ae701a8e8f94: metadata test failed only "Multisampled external texture."; GPU test failed only "Shader binding uses four samples."; existing MRT passed. Candidate SHA256 35c0a439f0b97dd8dae6daf9f1397a37a09dcdc653a6ff4ba38a25a9fae621aa: all three passed; RGBA bytes [51,0,0,255], [102,0,0,255], [153,0,0,255], [204,0,0,255]. Baseline deliberately returns before invalid GPU binding, so no claim of actual invalid draw captured. Candidate executes all four GPU reads and validation scope assertion.
+ 
+## Scope and limitations
+The generic fix is independently useful for externally created multisampled textures and a building block for issue #35783. That issue asks to expose per-sample color RenderTarget data, proposes changing resolveColorBuffer semantics, and mentions sample-count query and WebGL fallback. The generic patch does not implement these features. The B architecture retains primary texture, uses non-owning ExternalTexture backed by private backend data, and requires explicit release/refresh around owner allocation change. No automatic synchronization or public helper is shipped. No performance or memory savings claim for B. No physical adapters other than NVIDIA tested; full upstream E2E and CI not certified. Before submission confirm current dev and competing changes, discuss API design if pursuing issue. Avoid bundling experiments with minimal review. No upstream submission.
