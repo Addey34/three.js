@@ -75,24 +75,6 @@ class StructNode extends Node {
 
 	}
 
-	build( builder, output = null ) {
-
-		const result = super.build( builder, output );
-
-		// Node setup is shared across shader stages, but struct declarations are not.
-		// Register the type before a layout function can resolve its members.
-		if ( builder.getBuildStage() === 'setup' ) {
-
-			const structTypeNode = this.structTypeNode;
-			builder.getStructTypeFromNode( structTypeNode, structTypeNode.membersLayout, structTypeNode.name );
-			builder.addInclude( structTypeNode );
-
-		}
-
-		return result;
-
-	}
-
 	generate( builder ) {
 
 		const nodeVar = builder.getVarFromNode( this );

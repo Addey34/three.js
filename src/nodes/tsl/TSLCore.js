@@ -534,6 +534,30 @@ class ShaderCallNodeInternal extends Node {
 
 			const layoutParameters = shaderNode.layout.inputs;
 
+			const buildParameter = ( rawParameter, type ) => {
+
+				rawParameter.build( builder );
+
+				// Setup may have already run in another shader stage. Resolve the
+				// actual argument's type in this stage before compiling a layout
+				// function that accesses members of a known struct.
+				const types = builder.types;
+				const knownStruct = ( Object.hasOwn( types.vertex, type ) && types.vertex[ type ]?.isStructTypeNode === true ) ||
+					( Object.hasOwn( types.fragment, type ) && types.fragment[ type ]?.isStructTypeNode === true ) ||
+					( Object.hasOwn( types.compute, type ) && types.compute[ type ]?.isStructTypeNode === true );
+
+				if ( knownStruct ) {
+
+					rawParameter.getNodeType( builder );
+
+					const structType = builder.getStructTypeNode( type );
+
+					if ( structType?.isStructTypeNode === true ) builder.addInclude( structType );
+
+				}
+
+			};
+
 			if ( isArrayAsParameter( layoutInputs ) ) {
 
 				const rawArrayParameters = layoutInputs;
@@ -544,7 +568,7 @@ class ShaderCallNodeInternal extends Node {
 
 					if ( rawParameter && rawParameter.isNode ) {
 
-						rawParameter.build( builder );
+						buildParameter( rawParameter, layoutParameters[ i ].type );
 
 					}
 
@@ -560,7 +584,7 @@ class ShaderCallNodeInternal extends Node {
 
 					if ( rawParameter && rawParameter.isNode ) {
 
-						rawParameter.build( builder );
+						buildParameter( rawParameter, param.type );
 
 					}
 
