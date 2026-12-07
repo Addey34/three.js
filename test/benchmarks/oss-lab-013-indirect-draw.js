@@ -92,7 +92,7 @@ async function run(){
     }
     f.pixelCorrect=f.actual.every((p,j)=>p.every((v,k)=>Math.abs(v-(k===3||j<expected?255:0))<=2));
     f.recordings=recordings-f.recordingsBefore;
-    if(direct){f.dataCorrect=true;f.tracked=true;continue;}
+    if(direct){f.dataCorrect=null;f.tracked=null;continue;}
     const currentGPU=renderer.backend.get(b.attr).buffer;
     f.gpuReplaced=recreate?previousGPU!==null&&currentGPU!==previousGPU:null;
     const data=await renderer.getArrayBufferAsync(b.attr);
