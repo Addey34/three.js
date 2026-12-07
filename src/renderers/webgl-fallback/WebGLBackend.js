@@ -964,7 +964,10 @@ class WebGLBackend extends Backend {
 			const dualAttributeData = this.get( transformAttributes[ i ] );
 			const pbo = this.attributeUtils.pbos.get( transformAttributes[ i ] );
 
-			if ( pbo !== undefined && this.has( pbo.texture ) ) {
+			if ( pbo !== undefined ) {
+
+				// Recreate a disposed PBO texture before copying the latest compute result.
+				if ( this.has( pbo.texture ) === false ) this.renderer.initTexture( pbo.texture );
 
 				this.textureUtils.copyBufferToTexture( dualAttributeData.transformBuffer, pbo.texture );
 
