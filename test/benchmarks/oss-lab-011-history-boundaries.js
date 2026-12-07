@@ -7,7 +7,8 @@ const check=(v,m)=>{if(!v)throw Error(m);};
 async function run(){
  const renderer=new THREE.WebGPURenderer({antialias:false,forceWebGL:backend==='webgl'});
  let device,gl,scenePass,pipeline,target,owner,geometry,material;
- const retained=[];
+ const glWitnesses=[];
+ s.sampleWitnesses=[];
  const counts=()=>({textures:renderer.info.memory.textures,texturesSize:renderer.info.memory.texturesSize,renderTargets:renderer.info.memory.renderTargets});
  const tracked=t=>!!t&&renderer.info.memoryMap.has(t);
  try{
@@ -25,6 +26,13 @@ async function run(){
    const ext=gl.getExtension('WEBGL_debug_renderer_info');
    s.adapter={renderer:ext?gl.getParameter(ext.UNMASKED_RENDERER_WEBGL):gl.getParameter(gl.RENDERER)};
    check(/nvidia/i.test(s.adapter.renderer)&&!/swiftshader|llvmpipe|software/i.test(s.adapter.renderer),'Physical NVIDIA required');
+   s.sharedMSAAExtension=!!gl.getExtension('WEBGL_multisampled_render_to_texture');
+   const original=renderer.backend._setFramebuffer;
+   renderer.backend._setFramebuffer=function(descriptor){
+    const result=original.call(this,descriptor);
+    if(scenePass&&descriptor.renderTarget===scenePass.renderTarget)glWitnesses.push(gl.getParameter(gl.SAMPLES));
+    return result;
+   };
   }
   const scene=new THREE.Scene();
   scene.background=new THREE.Color();
@@ -32,27 +40,28 @@ async function run(){
   camera.position.z=2;
   const borrowed=mode.startsWith('borrowed');
   const useMRT=mode==='mrt';
+  const samples=4;
   const sizes=mode==='resize'?[[16,16],[24,20],[12,12]]:[[16,16]];
   target=new THREE.RenderTarget(16,16,{depthBuffer:false});
   s.initial=counts();
   if(borrowed){
-   owner=new THREE.RenderTarget(16,16,{depthTexture:new THREE.DepthTexture(16,16)});
+   owner=new THREE.RenderTarget(16,16,{samples,depthTexture:new THREE.DepthTexture(16,16)});
    renderer.setRenderTarget(owner);renderer.render(scene,camera);
    check(tracked(owner.depthTexture),'Borrowed depth not allocated');
   }
-  const opts={samples:0};
+  const opts={samples};
   if(borrowed)opts.depthTexture=owner.depthTexture;
   scenePass=pass(scene,camera,opts);
   let colorNode;
-  if(useMRT){
+  {
    geometry=new THREE.PlaneGeometry(2,2);
    material=new THREE.MeshBasicNodeMaterial();
    colorNode=uniform(new THREE.Color());
    material.colorNode=colorNode;
    scene.add(new THREE.Mesh(geometry,material));
-   scenePass.setMRT(mrt({output,extra:vec4(0,1,1,1)}));
+   if(useMRT)scenePass.setMRT(mrt({output,extra:vec4(colorNode,1)}));
   }
-  const names=mode==='resize'?['output','depth']:mode==='sample'?['output']:useMRT?['output','extra','depth']:mode.startsWith('borrowed-history')?['depth']:[];
+  const names=(mode==='resize'||mode==='both')?['output','depth']:mode==='sample'?['output']:useMRT?['output','extra','depth']:mode.startsWith('borrowed-history')?['depth']:[];
   const pairs=names.map(name=>{
    const current=scenePass.getTextureNode(name),previous=scenePass.getPreviousTextureNode(name);
    check(current.value!==previous.value,'History alias '+name);
@@ -80,6 +89,7 @@ async function run(){
      pipeline.needsUpdate=true;
     }
     renderer.setRenderTarget(target);
+    glWitnesses.length=0;
     if(device)device.pushErrorScope('validation');
     let validation=null;
     try{
@@ -88,12 +98,25 @@ async function run(){
      s.phase='drain-'+frame;if(device)await device.queue.onSubmittedWorkDone();
      s.phase='readback-'+frame;
      const pixel=Array.from(await renderer.readRenderTargetPixelsAsync(target,Math.floor(w/2),Math.floor(h/2),1,1));
-     const expected=[...(samplePrevious?(useMRT?[0,1,1]:colors[f-1]):colors[f]).map(x=>255*x),255];
+     const expected=[...(samplePrevious?colors[f-1]:colors[f]).map(x=>255*x),255];
      check(pixel.length===4&&pixel.every((v,k)=>Math.abs(v-expected[k])<=2),'Pixel mismatch '+JSON.stringify({pixel,expected,frame}));
      for(const pair of pairs){
       check(pair.current.value===pair.textures[(frame+1)%2]&&pair.previous.value===pair.textures[frame%2],'History parity '+pair.name);
      }
      check(scenePass.renderTarget.width===w&&scenePass.renderTarget.height===h,'Pass size mismatch');
+     check(scenePass.renderTarget.samples===samples,'Requested samples changed');
+     const rt=scenePass.renderTarget;
+     const shared=borrowed&&rt.depthTexture===owner.depthTexture;
+     if(device){
+      const colorSamples=rt.textures.map(t=>{const data=renderer.backend.get(t);return (data.msaaTexture??data.texture)?.sampleCount??null;});
+      const depthSamples=renderer.backend.get(rt.depthTexture).texture?.sampleCount??null;
+      s.sampleWitnesses.push({frame,shared,colorSamples,depthSamples});
+      check(colorSamples.every(v=>v===samples)&&depthSamples===samples,'Unexpected WebGPU samples '+JSON.stringify(s.sampleWitnesses.at(-1)));
+     }else{
+      const expectedSamples=shared&&!s.sharedMSAAExtension?0:samples;
+      s.sampleWitnesses.push({frame,shared,expectedSamples,actual:[...glWitnesses]});
+      check(glWitnesses.length>0&&glWitnesses.every(v=>v===expectedSamples),'Unexpected WebGL samples '+JSON.stringify(s.sampleWitnesses.at(-1)));
+     }
      frames.push({frame,pixel,expected,counts:counts(),textures:unique.map(t=>({id:t.id,tracked:tracked(t),width:t.image?.width,height:t.image?.height,owner:t.renderTarget===scenePass.renderTarget?'pass':t.renderTarget===owner?'borrowed':t.renderTarget===null?'detached':'other'}))});
     }finally{if(device)validation=(await device.popErrorScope())?.message??null;}
     check(!validation,'GPU validation '+validation);
