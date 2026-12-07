@@ -1,0 +1,60 @@
+import assert from 'node:assert/strict';
+import { mkdir, writeFile } from 'node:fs/promises';
+import { execFileSync } from 'node:child_process';
+import { createServer } from '../../utils/server.js';
+import puppeteer from 'puppeteer';
+const git=(...args)=>execFileSync('git',args,{encoding:'utf8'}).trim();
+const original='ac926522cc6c56dbf89c9d914791da28367b4b31';
+const source='src/nodes/core/StructNode.js';
+assert.deepEqual(git('diff','--name-only',original,'HEAD','--','src').split('\n'),[source]);
+const originalBytes=execFileSync('git',['show',original+':'+source]);
+const candidateBytes=execFileSync('git',['show','HEAD:'+source]);
+assert(!originalBytes.equals(candidateBytes));
+assert.equal(git('diff','--name-only','HEAD','--','src'),'');
+const out='oss-lab009-struct-candidate-results';await mkdir(out);
+const reports=[],server=createServer();let browser,error=null;
+await new Promise((ok,fail)=>{server.once('error',fail);server.listen(0,'127.0.0.1',ok);});
+try{
+ browser=await puppeteer.launch({headless:false});
+ const origin='http://127.0.0.1:'+server.address().port;
+ for(const variant of ['baseline','candidate'])for(const backend of ['webgpu','webgl'])for(const kind of ['direct','named','distinct','vector'])for(const cross of [false,true])for(let repeat=0;repeat<2;repeat++){
+  const page=await browser.newPage(),logs=[];
+  try{
+   let served=0;
+   await page.setCacheEnabled(false);
+   await page.setRequestInterception(true);
+   page.on('request',req=>{
+    if(req.url()===origin+'/'+source){served++;void req.respond({status:200,contentType:'text/javascript',body:variant==='baseline'?originalBytes:candidateBytes});}
+    else void req.continue();
+   });
+   page.on('pageerror',e=>logs.push({type:'pageerror',message:String(e)}));
+   page.on('console',m=>{if(['error','warn'].includes(m.type()))logs.push({type:m.type(),message:m.text()});});
+   const q=new URLSearchParams({backend,kind,cross:cross?'1':'0'});
+   await page.goto('http://127.0.0.1:'+server.address().port+'/test/benchmarks/oss-lab-009-struct-candidate.html?'+q,{waitUntil:'load',timeout:60000});
+   await page.waitForFunction(()=>window.lab009?.ready,{timeout:120000});
+   const state=await page.evaluate(()=>window.lab009);
+   const missing=state.lookups.filter(x=>!x.found),pixelOK=state.pixel?.length===4&&state.pixel.every((v,i)=>Math.abs(v-state.expected[i])<=2);
+   assert.equal(served,1,'Expected one source module');
+   const report={variant,backend,kind,cross,repeat,state,logs,missing:missing.length,pixelOK:!!pixelOK};
+   reports.push(report);
+   assert.equal(state.error,null);assert.equal(state.backend,backend);
+   assert(state.lookups.length>0,'No struct lookup witnessed');
+   assert(state.registrations.length>0,'No struct registration witnessed');
+   // A negative observation is data, not a harness failure. Verify the
+   // control separately and report all cross-stage diagnostics.
+  }finally{await page.close();}
+ }
+ const clean=r=>r.pixelOK&&r.missing===0&&!r.state.validation&&!r.state.renderError&&r.state.gpuErrors.length===0&&!r.logs.some(l=>l.type==='error'||l.type==='pageerror');
+ const summary=[];
+ for(const variant of ['baseline','candidate'])for(const backend of ['webgpu','webgl'])for(const kind of ['direct','named','distinct','vector'])for(const cross of [false,true]){
+  const group=reports.filter(r=>r.variant===variant&&r.backend===backend&&r.kind===kind&&r.cross===cross);
+  assert.equal(group.length,2);
+  summary.push({variant,backend,kind,cross,clean:group.filter(clean).length,missing:group.map(r=>r.missing),pixels:group.map(r=>r.state.pixel),errors:group.flatMap(r=>r.logs.filter(x=>x.type==='error'||x.type==='pageerror').map(x=>x.message)).filter((v,i,a)=>a.indexOf(v)===i),validation:group.map(r=>r.state.validation)});
+ }
+ const baseline=reports.filter(r=>r.variant==='baseline'),candidate=reports.filter(r=>r.variant==='candidate');
+ console.log('OSS_LAB009_CANDIDATE_DIAGNOSTIC '+JSON.stringify({trials:reports.length,adapter:reports[0].state.adapter,baselineClean:baseline.filter(clean).length,candidateClean:candidate.filter(clean).length,summary}));
+ assert(baseline.filter(r=>!r.cross&&r.kind==='direct').every(clean),'Original control failed');
+ assert(baseline.filter(r=>r.cross&&r.kind==='direct').every(r=>r.missing===6),'Original defect not reproduced');
+ assert(candidate.every(clean),'Candidate not fully qualified');
+ console.log('OSS_LAB009_CANDIDATE_PASS');
+}catch(e){error=String(e.stack??e);throw e;}finally{await writeFile(out+'/result.json',JSON.stringify({head:git('rev-parse','HEAD'),error,reports},null,2));if(browser)await browser.close();await new Promise(ok=>server.close(ok));}
