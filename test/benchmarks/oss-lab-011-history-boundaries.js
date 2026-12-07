@@ -9,6 +9,8 @@ async function run(){
  let device,gl,scenePass,pipeline,target,owner,geometry,material;
  const glWitnesses=[],resolveWitnesses=[];
  s.sampleWitnesses=[];
+ s.lifetimes=[];s.lifetime=-1;
+ const lifetimeCount=12;
  const counts=()=>({textures:renderer.info.memory.textures,texturesSize:renderer.info.memory.texturesSize,renderTargets:renderer.info.memory.renderTargets});
  const tracked=t=>!!t&&renderer.info.memoryMap.has(t);
  try{
@@ -47,6 +49,11 @@ async function run(){
     return result;
    };
   }
+  for(let lifetime=0;lifetime<lifetimeCount;lifetime++){
+  s.lifetime=lifetime;s.phase='lifetime-start';
+  const startCounts=counts(),cycleStart=s.cycles.length,witnessStart=s.sampleWitnesses.length;
+  check(Object.values(startCounts).every(v=>v===0),'Nonzero lifetime baseline '+JSON.stringify(startCounts));
+  renderer.setSize(16,16,false);
   const scene=new THREE.Scene();
   scene.background=new THREE.Color();
   const camera=new THREE.OrthographicCamera(-1,1,1,-1,.1,10);
@@ -56,7 +63,7 @@ async function run(){
   const samples=4;
   const sizes=mode==='resize'?[[16,16],[24,20],[12,12]]:[[16,16]];
   target=new THREE.RenderTarget(16,16,{depthBuffer:false});
-  s.initial=counts();
+  s.initial=counts();s.ownerReused=false;
   if(borrowed){
    owner=new THREE.RenderTarget(16,16,{samples,depthTexture:new THREE.DepthTexture(16,16)});
    renderer.setRenderTarget(owner);renderer.render(scene,camera);
@@ -162,8 +169,15 @@ async function run(){
    s.ownerReused=true;
    renderer.setRenderTarget(null);owner.dispose();owner=null;
   }
+  geometry.dispose();geometry=null;material.dispose();material=null;
+  if(device)await device.queue.onSubmittedWorkDone();
   s.afterTargetCleanup=counts();
+  s.lifetimes.push({lifetime,startCounts,afterTargetCleanup:s.afterTargetCleanup,remaining:s.remaining,borrowedPreserved:s.borrowedPreserved,ownerReused:borrowed?s.ownerReused:null,frames:s.cycles.slice(cycleStart).flatMap(c=>c.frames).length,witnesses:s.sampleWitnesses.length-witnessStart});
+  check(s.remaining.length===0,'Retained owned textures '+JSON.stringify(s.remaining));
+  check(!borrowed||(s.borrowedPreserved&&s.ownerReused),'Borrowed owner not preserved');
+  check(Object.values(s.afterTargetCleanup).every(v=>v===0),'Nonzero lifetime cleanup '+JSON.stringify(s.afterTargetCleanup));
   check(s.gpuErrors.length===0,'Uncaptured GPU errors');
+  }
  }finally{
   pipeline?.dispose();scenePass?.dispose();renderer.setRenderTarget(null);target?.dispose();owner?.dispose();geometry?.dispose();material?.dispose();
   await renderer.dispose();
