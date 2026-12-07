@@ -1,5 +1,5 @@
 export default /* glsl */`
-#ifdef USE_MORPHTARGETS
+#if defined( USE_MORPHTARGETS ) || defined( USE_MORPHNORMALS ) || defined( USE_MORPHCOLORS )
 
 	#ifndef USE_INSTANCING_MORPH
 
