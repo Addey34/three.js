@@ -135,7 +135,15 @@ class WebGPUUtils {
 
 		samples = this.getSampleCount( samples || 1 );
 
-		const isMSAA = samples > 1 && texture.renderTarget !== null && ( texture.isDepthTexture !== true && texture.isFramebufferTexture !== true );
+		const renderTarget = texture.renderTarget;
+		// Stored, unresolved 2D color attachments can be read directly by shaders.
+		const isDirectMSAA = renderTarget !== null && renderTarget.resolveColorBuffer === false &&
+			renderTarget.storeMultisampledColorBuffer === true && renderTarget.depth === 1 &&
+			renderTarget.isXRRenderTarget !== true && texture.isExternalTexture !== true &&
+			texture.isCubeTexture !== true && texture.isArrayTexture !== true && texture.isDataArrayTexture !== true &&
+			texture.is3DTexture !== true && texture.isData3DTexture !== true &&
+			texture.isStorageTexture !== true && texture.generateMipmaps === false && texture.mipmaps.length === 0;
+		const isMSAA = samples > 1 && renderTarget !== null && ( texture.isDepthTexture !== true && texture.isFramebufferTexture !== true ) && isDirectMSAA === false;
 		const isMSAAArrayDepthTexture = samples > 1 && texture.renderTarget !== null && texture.isDepthTexture === true && texture.isArrayTexture === true;
 		const primarySamples = isMSAA || isMSAAArrayDepthTexture ? 1 : samples;
 
