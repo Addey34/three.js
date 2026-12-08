@@ -29,7 +29,7 @@ async function run(){
   renderer.setRenderTarget(target);
   const camera=new OrthographicCamera(-1,1,1,-1,0.1,10);camera.position.z=2;
   const values=[0.5,0.75,0.25,0.75,0.5,0.5];
-  const modes=['public-position','custom-exposed','custom-hidden','custom-callback','custom-shared','custom-moving'];
+  const modes=['public-position','custom-exposed','custom-hidden','custom-callback','custom-shared','custom-moving','ordinary-static'];
   const read=async scene=>{
    renderer.render(scene,camera);
    const p=await renderer.readRenderTargetPixelsAsync(target,0,0,32,32);
@@ -67,10 +67,14 @@ async function run(){
     customProgramCacheKey(){return super.customProgramCacheKey()+':lab015:'+mode;}
     setupPosition(builder){row.setupCalls++;const result=super.setupPosition(builder);transform();return result;}
    }
-   const material=mode==='public-position'?new MeshBasicNodeMaterial({color:0xffffff,toneMapped:false}):new TestMaterial({color:0xffffff,toneMapped:false});
+   const material=['public-position','ordinary-static'].includes(mode)?new MeshBasicNodeMaterial({color:0xffffff,toneMapped:false}):new TestMaterial({color:0xffffff,toneMapped:false});
    if(mode==='public-position')material.positionNode=positionLocal.mul(gain);
    if(mode==='custom-exposed')material.labGainNode=gain;
-   const actual=make(new PlaneGeometry(1,1),material);
+   const geometry=new PlaneGeometry(1,1);
+   if(mode==='ordinary-static')geometry.scale(0.5,0.5,0.5);
+   // Separate this control from the previously rendered CPU references.
+   if(mode==='ordinary-static')material.customProgramCacheKey=function(){return MeshBasicNodeMaterial.prototype.customProgramCacheKey.call(this)+':lab015:ordinary';};
+   const actual=make(geometry,material);
    active=actual.mesh;
    renderer.debug.onNodeBuilderCreated=builder=>{
     if(builder.object!==active)return;
@@ -85,9 +89,10 @@ async function run(){
      if(mode!=='custom-callback')gain.value=v;
      if(mode==='custom-moving')actual.mesh.position.z=i*0.05;
      const pixels=await read(actual.scene);
-     f.coverage=lit(pixels);f.expectedCoverage=lit(refs[i]);f.uniformValue=gain.value;f.callbackCalls=row.callbackCalls;
+     const reference=refs[mode==='ordinary-static'?0:i];
+     f.coverage=lit(pixels);f.expectedCoverage=lit(reference);f.uniformValue=gain.value;f.callbackCalls=row.callbackCalls;
      f.mismatchedPixels=0;
-     for(let k=0;k<pixels.length;k+=4)if([0,1,2,3].some(j=>Math.abs(pixels[k+j]-refs[i][k+j])>2))f.mismatchedPixels++;
+     for(let k=0;k<pixels.length;k+=4)if([0,1,2,3].some(j=>Math.abs(pixels[k+j]-reference[k+j])>2))f.mismatchedPixels++;
      f.correct=f.mismatchedPixels===0;
     }catch(e){f.error=String(e.stack??e);}
     finally{
@@ -98,7 +103,7 @@ async function run(){
    }
    active=null;renderer.debug.onNodeBuilderCreated=null;
    check(row.shaders.length===1,'Expected one compilation for '+mode);
-   check(mode==='public-position'||row.setupCalls===1,'Expected one custom setup for '+mode);
+   check(['public-position','ordinary-static'].includes(mode)||row.setupCalls===1,'Expected one custom setup for '+mode);
    check(row.frames.every(f=>f.refresh.length===1),'Expected one refresh decision per draw');
    check(row.frames[0].correct,'Initial render must match reference for '+mode);
   }
