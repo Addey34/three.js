@@ -152,6 +152,12 @@ class NodeMaterialObserver {
 		this.hasNode = this.containsNode( builder );
 
 		/**
+		 * Whether compiled object uniforms are not covered by existing change tracking.
+		 * @type {boolean}
+		 */
+		this.hasUnmonitoredUniforms = false;
+
+		/**
 		 * Whether the node builder's 3D object is animated or not.
 		 *
 		 * @type {boolean}
@@ -172,6 +178,36 @@ class NodeMaterialObserver {
 		 * @default 0
 		 */
 		this.renderId = 0;
+
+	}
+
+	/**
+	 * Detects compiled object uniforms whose values are not tracked by this observer.
+	 * @param {NodeBuilder} builder - The completed node builder.
+	 */
+	setupUniforms( builder ) {
+
+		const monitoredUniforms = new Set();
+
+		for ( const node of builder.nodes ) {
+
+			if ( node.isMaterialReferenceNode === true && node.material === null && this.refreshUniforms.includes( node.property ) ) {
+
+				monitoredUniforms.add( node.node );
+
+			} else if ( node.type === 'ModelNode' && node.scope === 'worldMatrix' ) {
+
+				monitoredUniforms.add( node.uniformNode );
+
+			}
+
+		}
+
+		this.hasUnmonitoredUniforms = [ ...builder.uniforms.vertex, ...builder.uniforms.fragment ].some( uniform =>
+
+			uniform.node.isUniformNode === true && uniform.groupNode.shared === false && ! monitoredUniforms.has( uniform.node )
+
+		);
 
 	}
 
@@ -1078,7 +1114,7 @@ class NodeMaterialObserver {
 
 		const { renderId } = nodeFrame;
 
-		let refreshType = RenderObjectRefreshType.NONE;
+		let refreshType = this.hasUnmonitoredUniforms ? RenderObjectRefreshType.SHARED : RenderObjectRefreshType.NONE;
 
 		// shared UBOs are potentially never updated when objects don't change. Below block
 		// make sure these UBOs are updated at least once.
