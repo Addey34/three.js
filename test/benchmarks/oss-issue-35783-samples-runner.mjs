@@ -4,9 +4,9 @@ import { mkdir, writeFile } from 'node:fs/promises';
 import { createServer } from '../../utils/server.js';
 import puppeteer from 'puppeteer';
 const git=(...args)=>execFileSync('git',args,{encoding:'utf8'}).trim();
-assert.equal(git('diff','--name-only','ac926522cc6c56dbf89c9d914791da28367b4b31','HEAD','--','src'),'');
+assert.equal(git('diff','--name-only','ac926522cc6c56dbf89c9d914791da28367b4b31','HEAD','--','src'),'src/renderers/webgpu/utils/WebGPUUtils.js');
 assert.equal(git('status','--porcelain','--untracked-files=no'),'');
-const dir='oss-issue-35783-baseline-results';await mkdir(dir,{recursive:true});
+const dir='oss-issue-35783-primary-msaa-results';await mkdir(dir,{recursive:true});
 const server=createServer(),reports=[];let browser;
 await new Promise((ok,fail)=>{server.once('error',fail);server.listen(0,'127.0.0.1',ok);});
 try{
@@ -25,12 +25,12 @@ try{
     assert(!c.error,c.error);assert.equal(c.validation,null);assert.equal(c.glError,0);
     assert.equal(c.loads.length,c.mode==='unresolved'?4:1);
     assert(c.loads.every(v=>v.shader.length>0),'Missing shader capture');
-    if(c.mode==='unresolved'){assert.equal(c.primarySamples,1);assert.equal(c.msaaSamples,4);assert(c.loads.some(v=>!v.correct),'Expected baseline mismatch');assert(c.loads.every(v=>!/texture_multisampled_2d/.test(v.shader)));}
-    else assert(c.loads.every(v=>v.correct),'Control mismatch');
+    if(c.mode==='unresolved'){assert.equal(c.primarySamples,4);assert.equal(c.msaaSamples,4);assert.equal(c.sampleData.isMSAA,false);assert(c.loads.every(v=>v.correct),'Individual sample mismatch');assert(c.loads.every(v=>/texture_multisampled_2d/.test(v.shader)));}
+    else {assert(c.loads.every(v=>v.correct),'Control mismatch');if(backend==='webgpu'){assert.equal(c.primarySamples,1);assert.equal(c.msaaSamples,c.mode==='resolved'?4:0);}assert(c.loads.every(v=>!/texture_multisampled_2d/.test(v.shader)));}
    }
    r.pass=true;
   }catch(e){r.error=String(e.stack??e);console.log('ISSUE35783_ERROR '+JSON.stringify({backend,error:r.error,logs:r.logs,state:r.state?.error}));}
   finally{await page.close();await browser.close();browser=null;}
  }
- const cases=reports.flatMap(r=>r.state?.cases??[]);console.log('ISSUE35783_A_CAPTURED '+JSON.stringify({head:git('rev-parse','HEAD'),pages:reports.filter(r=>r.pass).length,cases:cases.length,loads:cases.reduce((n,c)=>n+c.loads.length,0)}));assert.equal(reports.filter(r=>r.pass).length,2);console.log('ISSUE35783_A_PASS');
+ const cases=reports.flatMap(r=>r.state?.cases??[]);console.log('ISSUE35783_B_CAPTURED '+JSON.stringify({head:git('rev-parse','HEAD'),pages:reports.filter(r=>r.pass).length,cases:cases.length,loads:cases.reduce((n,c)=>n+c.loads.length,0)}));assert.equal(reports.filter(r=>r.pass).length,2);console.log('ISSUE35783_B_PASS');
 }finally{await writeFile(dir+'/result.json',JSON.stringify({head:git('rev-parse','HEAD'),reports},null,2));if(browser)await browser.close();await new Promise(ok=>server.close(ok));}
