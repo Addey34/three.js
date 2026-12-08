@@ -34,27 +34,29 @@ async function run(){
   for(const control of [true,false]){
    s.phase='control-'+control;
    const row={control,frames:[],shaders:[],setupCalls:0};s.cases.push(row);
-   const gain=uniform(0.5);
-   const base=property('float','labPositionFlowBase');
-   const unused=property('float','labPositionFlowUnused');
-   const apply=Fn(()=>{
-    base.assign(gain);
-    unused.assign(0.125);
-    if(control)positionLocal.mulAssign(base);
-    normalLocal.mulAssign(base);
-    normalLocal.addAssign(vec3(0.5,0,0));
-   },'void');
-   class TestMaterial extends MeshNormalNodeMaterial{
-    static get type(){return control?'LabPositionFlowControlMaterial':'LabPositionFlowNormalMaterial';}
-    customProgramCacheKey(){return super.customProgramCacheKey()+':lab-position-flow:'+control;}
-    setupPosition(builder){
-     row.setupCalls++;
-     const result=super.setupPosition(builder);
-     apply();
-     return result;
+   // Each value gets a fresh shader/material. This isolates compile-time
+   // dependency analysis from uniform refresh and material reuse.
+   function make(value,actual,index){
+    const gain=uniform(value);
+    const base=property('float','labPositionFlowBase');
+    const unused=property('float','labPositionFlowUnused');
+    const apply=Fn(()=>{
+     base.assign(gain);
+     unused.assign(0.125);
+     if(control)positionLocal.mulAssign(base);
+     normalLocal.mulAssign(base);
+     normalLocal.addAssign(vec3(0.5,0,0));
+    },'void');
+    class TestMaterial extends MeshNormalNodeMaterial{
+     static get type(){return control?'LabPositionFlowControlMaterial':'LabPositionFlowNormalMaterial';}
+     customProgramCacheKey(){return super.customProgramCacheKey()+':lab-position-flow:'+control+':'+index;}
+     setupPosition(builder){
+      row.setupCalls++;
+      const result=super.setupPosition(builder);
+      apply();
+      return result;
+     }
     }
-   }
-   function make(value,actual){
     const g=new PlaneGeometry(1,1);geometries.push(g);
     if(!actual){
      const n=g.attributes.position.count;
@@ -65,26 +67,27 @@ async function run(){
     materials.push(m);const mesh=new Mesh(g,m);mesh.frustumCulled=false;
     const scene=new Scene();scene.add(mesh);return {scene,mesh};
    }
-   const actual=make(0,true);
    const refs=[];
-   const referenceMaterial=new MeshNormalNodeMaterial();
-   check(actual.mesh.material.customProgramCacheKey()!==referenceMaterial.customProgramCacheKey(),'Reference and candidate cache keys must differ');
-   referenceMaterial.dispose();
    for(const v of [0.5,0.75,0.25,0.5])refs.push(await read(make(v,false).scene));
    check(refs[0].some((v,i)=>Math.abs(v-refs[1][i])>10),'Reference must change');
-   renderer.debug.onNodeBuilderCreated=builder=>{
-    if(builder.object!==actual.mesh)return;
-    const build=builder.build;
-    builder.build=function(...args){
-     const result=build.apply(this,args);row.shaders.push(this.vertexShader);return result;
-    };
-   };
+   const keys=new Set();
    for(const [i,v] of [0.5,0.75,0.25,0.5].entries()){
     const f={value:v};row.frames.push(f);
     if(device)device.pushErrorScope('validation');
     try{
-     gain.value=v;
+     const actual=make(v,true,i);
+     const key=actual.mesh.material.customProgramCacheKey();
+     check(!keys.has(key),'Each case needs a distinct material cache key');keys.add(key);
+     const before=row.shaders.length;
+     renderer.debug.onNodeBuilderCreated=builder=>{
+      if(builder.object!==actual.mesh)return;
+      const build=builder.build;
+      builder.build=function(...args){
+       const result=build.apply(this,args);row.shaders.push(this.vertexShader);return result;
+      };
+     };
      const pixels=await read(actual.scene);
+     check(row.shaders.length===before+1,'Expected one fresh vertex shader per value');
      f.center=Array.from(pixels.slice((16*32+16)*4,(16*32+16)*4+4));
      f.expected=Array.from(refs[i].slice((16*32+16)*4,(16*32+16)*4+4));
      f.mismatchedPixels=0;
@@ -97,9 +100,10 @@ async function run(){
      f.glError=gl?gl.getError():0;
     }
    }
-   check(row.setupCalls>0,'Custom setupPosition was never invoked');
-   check(row.shaders.length>0,'Missing vertex capture');
+   check(row.setupCalls===4,'Expected four custom setupPosition executions');
+   check(row.shaders.length===4,'Expected four vertex captures');
    row.shaderChecks=row.shaders.map(shader=>({baseAssigned:/\blabPositionFlowBase\s*=/.test(shader),baseUsed:/normalLocal\s*=\s*\(\s*normalLocal\s*\*[^;]*labPositionFlowBase/.test(shader),unusedAssigned:/\blabPositionFlowUnused\s*=/.test(shader)}));
+   renderer.debug.onNodeBuilderCreated=null;
    for(const g of geometries.splice(0))g.dispose();
    for(const m of materials.splice(0))m.dispose();
   }
