@@ -10,7 +10,7 @@ const base='ac926522cc6c56dbf89c9d914791da28367b4b31';
 const variant='after';
 assert.equal(git('diff','--name-only','59dbd6df181c56bcb9c87103979cbe1d3da49cc1','HEAD','--','src'),'');
 assert.equal(git('status','--porcelain','--untracked-files=no'),'');
-const dir='oss-lab015-uniform-endurance-results';
+const dir='oss-lab015-uniform-endurance-r2-results';
 await mkdir(dir,{recursive:true});
 const server=createServer(),reports=[];
 let browser;
@@ -36,6 +36,7 @@ try{
    assert(!r.logs.some(l=>l.type==='pageerror'||l.type==='error'),'Browser error');
    const modes=['public-callback','shared-material-callback','ordinary-static','diffuse-value','diffuse-callback','position-rebuild','shared-render-group'];
    assert.deepEqual(r.state.cases.map(c=>[c.cycle,c.mode]),Array.from({length:4},(_,i)=>modes.map(m=>[i,m])).flat());
+   const baseline=r.state.cases[0].memoryAfterCleanup;
    for(const c of r.state.cases){
     assert.deepEqual(c.frames.map(f=>f.frame),[0,1,2,3,4,5]);
     assert(c.frames.every(f=>!f.error&&!f.validation&&!f.glError&&f.refresh.length===2));
@@ -57,7 +58,12 @@ try{
     if(c.mode==='position-rebuild'){assert.equal(c.setupCalls,2);assert.notEqual(c.shaders[0].vertex,c.shaders[1].vertex);}
     if(c.mode.startsWith('diffuse-'))assert(c.shaders.every(s=>s.uniforms.some(u=>u.stage==='fragment'&&u.custom&&u.shared===false)),'Missing fragment custom uniform');
     assert(c.trackedBuffers>0);assert.equal(c.remainingBuffers,0,'Object uniform buffer retained after material disposal');assert.equal(c.cleanupError,0);
-    console.log('LAB015_ENDURANCE_ROW '+JSON.stringify({backend,cycle:c.cycle,mode:c.mode,trackedBuffers:c.trackedBuffers,remainingBuffers:c.remainingBuffers,memoryBefore:c.memoryBefore.uniformBuffers,memoryActive:c.memoryActive.uniformBuffers,memoryAfterMaterial:c.memoryAfterMaterial.uniformBuffers,memoryAfterCleanup:c.memoryAfterCleanup.uniformBuffers}));
+    console.log('LAB015_ENDURANCE_R2_ROW '+JSON.stringify({backend,cycle:c.cycle,mode:c.mode,trackedBuffers:c.trackedBuffers,remainingBuffers:c.remainingBuffers,memoryAtStart:c.memoryAtStart.uniformBuffers,memoryBefore:c.memoryBefore.uniformBuffers,memoryActive:c.memoryActive.uniformBuffers,memoryAfterMaterial:c.memoryAfterMaterial.uniformBuffers,memoryAfterCleanup:c.memoryAfterCleanup.uniformBuffers,bytesAfterCleanup:c.memoryAfterCleanup.uniformBuffersSize}));
+    for(const key of ['uniformBuffers','uniformBuffersSize']){
+     assert.equal(c.memoryAfterCleanup[key],c.memoryBefore[key],'Actual scene cleanup: '+c.mode+' '+key);
+     assert.equal(c.memoryAfterCleanup[key],baseline[key],'Global counter drift: '+c.mode+' '+key);
+     if(c!==r.state.cases[0])assert.equal(c.memoryAtStart[key],baseline[key],'Reference start drift: '+c.mode+' '+key);
+    }
    }
    r.captured=true;
   }catch(e){r.error=String(e.stack??e);console.log('LAB015_UNIFORM_ERROR '+JSON.stringify({backend,error:r.error,phase:r.state?.failedPhase,logs:r.logs,cases:r.state?.cases.map(({shaders,...c})=>c)}));}
@@ -66,8 +72,8 @@ try{
  const cases=reports.flatMap(r=>r.state?.cases??[]),frames=cases.flatMap(c=>c.frames);
  const summary={head:git('rev-parse','HEAD'),pages:reports.length,captured:reports.filter(r=>r.captured).length,cases:cases.length,frames:frames.length,correctFrames:frames.filter(f=>f.correct).length,correctSlots:frames.reduce((n,f)=>n+(f.mismatchedPixels??[]).filter(v=>v===0).length,0),trackedBuffers:cases.reduce((n,c)=>n+(c.trackedBuffers??0),0),remainingBuffers:cases.reduce((n,c)=>n+(c.remainingBuffers??0),0),none:frames.flatMap(f=>f.refresh).filter(q=>q.type===0).length,shared:frames.flatMap(f=>f.refresh).filter(q=>q.type===1).length,full:frames.flatMap(f=>f.refresh).filter(q=>q.type===2).length};
  console.log('OSS_LAB015_ENDURANCE_CAPTURED '+JSON.stringify(summary));
- assert.equal(summary.captured,2);assert.equal(summary.cases,56);assert.equal(summary.frames,336);assert.equal(summary.correctFrames,336);assert.equal(summary.correctSlots,672);assert(summary.trackedBuffers>0);assert.equal(summary.remainingBuffers,0);assert.equal(summary.full,208);assert.equal(summary.shared,384);assert.equal(summary.none,80);
- console.log('OSS_LAB015_ENDURANCE_PASS');
+ assert.equal(summary.captured,2);assert.equal(summary.cases,56);assert.equal(summary.frames,336);assert.equal(summary.correctFrames,336);assert.equal(summary.correctSlots,672);assert.equal(summary.trackedBuffers,128);assert.equal(summary.remainingBuffers,0);assert.equal(summary.full,208);assert.equal(summary.shared,384);assert.equal(summary.none,80);
+ console.log('OSS_LAB015_ENDURANCE_R2_PASS');
 }finally{
  await writeFile(dir+'/result.json',JSON.stringify({head:git('rev-parse','HEAD'),reports},null,2));
  if(browser)await browser.close();
