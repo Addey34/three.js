@@ -8,6 +8,7 @@ import puppeteer from 'puppeteer';
 const git=(...args)=>execFileSync('git',args,{encoding:'utf8'}).trim();
 const base='ac926522cc6c56dbf89c9d914791da28367b4b31';
 const expectedBlobs={
+ 'src/nodes/core/NodeBuilder.js':'6392a0e2285bf84423416eae96533b47fbf8f82b',
  'src/nodes/accessors/Morph.js':'b2fee2fb4cf55aa92f26060029889b957b521dab',
  'src/renderers/shaders/ShaderChunk/morphtarget_pars_vertex.glsl.js':'47458205e8f0606573c87a5d4b6c6899386d09a3',
  'src/renderers/webgl/WebGLMorphtargets.js':'0813b7f775cc990c451fda1e7c17022d81e34224'
@@ -15,16 +16,16 @@ const expectedBlobs={
 assert.deepEqual(git('diff','--name-only',base,'HEAD','--','src').split('\n'),Object.keys(expectedBlobs));
 for(const [path,blob] of Object.entries(expectedBlobs))assert.equal(git('rev-parse','HEAD:'+path),blob);
 assert.equal(git('status','--porcelain','--untracked-files=no'),'');
-const dir='oss-lab014-normal-flow-diagnostic-results';
+const dir='oss-lab014-normal-flow-candidate-results';
 await mkdir(dir,{recursive:true});
 const server=createServer(),reports=[];
 let browser;
 await new Promise((ok,fail)=>{server.once('error',fail);server.listen(0,'127.0.0.1',ok);});
 try{
- for(const backend of ['webgpu','webgl']){
+ for(const backend of ['webgpu','webgl','classic']){
   browser=await puppeteer.launch({headless:false,protocolTimeout:15000});
   try{
-   for(const kind of ['normal'])for(const relative of [false,true])for(const position of [true,false]){
+   for(const kind of ['normal','color'])for(const relative of [false,true])for(const position of [true,false]){
     const r={backend,kind,relative,position,logs:[]};reports.push(r);
     console.log('LAB014_MORPH_CASE '+JSON.stringify({backend,kind,relative,position}));
     const page=await browser.newPage();
@@ -45,8 +46,17 @@ try{
      assert.equal(r.state.references.length,3);
      assert(r.state.frames.length>=1&&r.state.frames.length<=3);
      assert(!r.logs.some(l=>l.type==='pageerror'),'Uncaught browser error');
-     assert(r.state.shaders?.length>0,'Missing shader capture');
-     assert(r.state.shaders.every(s=>typeof s.vertex==='string'&&typeof s.fragment==='string'));
+     if(backend!=='classic'){
+      assert(r.state.shaders?.length>0,'Missing shader capture');
+      assert(r.state.shaders.every(s=>typeof s.vertex==='string'&&typeof s.fragment==='string'));
+      if(kind==='normal'){
+       for(const shader of r.state.shaders){
+        const init=shader.vertex.search(/\bmorphBase\s*=/);
+        const use=shader.vertex.search(/normalLocal\s*=\s*\(\s*normalLocal\s*\*/);
+        assert(init>=0&&use>init,'Missing or late morphBase initialization');
+       }
+      }
+     }
      assert.equal(r.state.gpuErrors.length,0);
      assert(!r.logs.some(l=>l.type==='error'));
      r.captured=true;
@@ -60,16 +70,18 @@ try{
  const frames=reports.flatMap(r=>r.state?.frames??[]);
  const summary={head:git('rev-parse','HEAD'),pages:reports.length,captured:reports.filter(r=>r.captured).length,controlsConformant:reports.filter(r=>r.position&&r.conformant).length,independentConformant:reports.filter(r=>!r.position&&r.conformant).length,references:reports.reduce((n,r)=>n+(r.state?.references?.length??0),0),frames:frames.length,correctFrames:frames.filter(f=>f.correct&&!f.error&&!f.validation&&!f.glError).length,exceptions:frames.filter(f=>f.error).length,reports};
  for(const r of reports){
-  console.log('LAB014_NORMAL_FLOW '+JSON.stringify({backend:r.backend,relative:r.relative,position:r.position,error:r.error??null,frames:r.state?.frames,vertex:r.state?.shaders?.map(s=>s.vertex)}));
+  if(!r.conformant)console.log('LAB014_NORMAL_FLOW_FAILURE '+JSON.stringify(r));
  }
- console.log('OSS_LAB014_NORMAL_FLOW_CAPTURED '+JSON.stringify({...summary,reports:undefined}));
- assert.equal(summary.pages,8);
- assert.equal(summary.captured,8);
- assert.equal(summary.references,24);
- assert.equal(summary.controlsConformant,4);
- assert.equal(summary.frames,24);
+ console.log('OSS_LAB014_NORMAL_FLOW_CANDIDATE_CAPTURED '+JSON.stringify({...summary,reports:undefined}));
+ assert.equal(summary.pages,24);
+ assert.equal(summary.captured,24);
+ assert.equal(summary.references,72);
+ assert.equal(summary.controlsConformant,12);
+ assert.equal(summary.independentConformant,12);
+ assert.equal(summary.frames,72);
+ assert.equal(summary.correctFrames,72);
  assert.equal(summary.exceptions,0);
- console.log('OSS_LAB014_NORMAL_FLOW_CAPTURE_PASS');
+ console.log('OSS_LAB014_NORMAL_FLOW_CANDIDATE_PASS');
 }finally{
  await writeFile(dir+'/result.json',JSON.stringify({head:git('rev-parse','HEAD'),reports},null,2));
  if(browser)await browser.close();
