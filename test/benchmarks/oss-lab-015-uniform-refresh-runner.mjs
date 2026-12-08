@@ -9,7 +9,7 @@ const git=(...args)=>execFileSync('git',args,{encoding:'utf8'}).trim();
 const base='ac926522cc6c56dbf89c9d914791da28367b4b31';
 assert.equal(git('diff','--name-only',base,'HEAD','--','src'),'');
 assert.equal(git('status','--porcelain','--untracked-files=no'),'');
-const dir='oss-lab015-uniform-refresh-baseline-results';
+const dir='oss-lab015-uniform-refresh-causality-results';
 await mkdir(dir,{recursive:true});
 const server=createServer(),reports=[];
 let browser;
@@ -35,7 +35,27 @@ try{
    assert(!r.logs.some(l=>l.type==='pageerror'||l.type==='error'),'Browser error');
    assert.deepEqual(r.state.cases.map(c=>c.mode),['public-position','custom-exposed','custom-hidden','custom-callback','custom-shared','custom-moving']);
    for(const c of r.state.cases){
-    assert.deepEqual(c.frames.map(f=>f.value),[0.5,0.75,0.25,0.75,0.5,0.5]);
+    const values=[0.5,0.75,0.25,0.75,0.5,0.5];
+    const phases=['natural-before','intervention','natural-after'];
+    const affected=['custom-hidden','custom-callback'].includes(c.mode);
+    assert.deepEqual(c.frames.map(f=>f.frame),Array.from({length:18},(_,i)=>i));
+    assert.deepEqual(c.frames.map(f=>f.value),phases.flatMap(()=>values));
+    assert.deepEqual(c.frames.map(f=>f.phase),phases.flatMap(phase=>values.map(()=>phase)));
+    assert.deepEqual(c.frames.map(f=>f.forceFull),phases.flatMap(phase=>values.map(()=>affected&&phase==='intervention')));
+    for(const f of c.frames){
+     const q=f.refresh[0];
+     assert(q,'Missing refresh observation');
+     assert.equal(q.effective,f.forceFull?2:q.natural);
+     if(affected){
+      assert.equal(q.hasNode,false);
+      assert.equal(q.natural,f.frame===0?2:1);
+      assert.equal(f.correct,f.forceFull||f.value===0.5,'Unexpected intervention result: '+c.mode+' '+f.frame);
+     }else{
+      assert(f.correct,'Control mismatch: '+c.mode+' '+f.frame);
+     }
+    }
+    if(c.mode==='custom-callback')assert.equal(c.callbackCalls,18);
+    assert(c.frames.every(f=>f.uniformValue===f.value));
     assert(c.frames.every(f=>!f.error&&!f.validation&&!f.glError&&f.refresh.length===1));
     assert.equal(c.shaders.length,1);assert(c.frames[0].correct);
     console.log('LAB015_UNIFORM_ROW '+JSON.stringify({backend,mode:c.mode,setupCalls:c.setupCalls,callbackCalls:c.callbackCalls,frames:c.frames}));
@@ -48,8 +68,8 @@ try{
  const cases=reports.flatMap(r=>r.state?.cases??[]),frames=cases.flatMap(c=>c.frames);
  const summary={head:git('rev-parse','HEAD'),pages:reports.length,captured:reports.filter(r=>r.captured).length,cases:cases.length,frames:frames.length,correctFrames:frames.filter(f=>f.correct).length,controlFrames:cases.filter(c=>['public-position','custom-exposed'].includes(c.mode)).flatMap(c=>c.frames).filter(f=>f.correct).length};
  console.log('OSS_LAB015_UNIFORM_CAPTURED '+JSON.stringify(summary));
- assert.equal(summary.captured,2);assert.equal(summary.cases,12);assert.equal(summary.frames,72);assert.equal(summary.controlFrames,24);
- console.log('OSS_LAB015_UNIFORM_DIAGNOSTIC_PASS');
+ assert.equal(summary.captured,2);assert.equal(summary.cases,12);assert.equal(summary.frames,216);assert.equal(summary.controlFrames,72);assert.equal(summary.correctFrames,192);
+ console.log('OSS_LAB015_UNIFORM_CAUSALITY_PASS');
 }finally{
  await writeFile(dir+'/result.json',JSON.stringify({head:git('rev-parse','HEAD'),reports},null,2));
  if(browser)await browser.close();
