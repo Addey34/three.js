@@ -233,6 +233,7 @@ import './src/renderers/WebGL3DRenderTarget.tests.js';
 import './src/renderers/WebGLArrayRenderTarget.tests.js';
 import './src/renderers/WebGLCubeRenderTarget.tests.js';
 import './src/renderers/WebGLRenderTarget.tests.js';
+import './src/renderers/MorphAttributes.tests.js';
 
 //src/renderers/common
 import './src/renderers/common/ClippingContext.tests.js';
@@ -282,6 +283,7 @@ import './src/nodes/lighting/EnvironmentNode.tests.js';
 
 //src/nodes/tsl
 import './src/nodes/tsl/TSLCore.tests.js';
+import './src/nodes/tsl/TSLPositionFlow.tests.js';
 import './src/nodes/tsl/TSLFnLayout.tests.js';
 import './src/nodes/tsl/GPUTest.tests.js';
 import './src/nodes/tsl/TSLConditionalSelect.tests.js';
