@@ -5,7 +5,7 @@ export default QUnit.module( 'Renderers', () => {
 
 	QUnit.module( 'Independent morph attributes', () => {
 
-		for ( const [ backend, kind ] of [ [ 'webgpu', 'color' ], [ 'webgl', 'color' ], [ 'classic', 'color' ], [ 'classic', 'normal' ] ] ) {
+		for ( const [ backend, kind ] of [[ 'webgpu', 'color' ], [ 'webgl', 'color' ], [ 'classic', 'color' ], [ 'classic', 'normal' ]] ) {
 
 			QUnit.test( backend + ' ' + kind + ' without position morphs', async ( assert ) => {
 
