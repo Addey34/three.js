@@ -33,7 +33,7 @@ async function run(){
   };
   for(const control of [true,false]){
    s.phase='control-'+control;
-   const row={control,frames:[],shaders:[]};s.cases.push(row);
+   const row={control,frames:[],shaders:[],setupCalls:0};s.cases.push(row);
    const gain=uniform(0.5);
    const base=property('float','labPositionFlowBase');
    const unused=property('float','labPositionFlowUnused');
@@ -45,7 +45,10 @@ async function run(){
     normalLocal.addAssign(vec3(0.5,0,0));
    },'void');
    class TestMaterial extends MeshNormalNodeMaterial{
+    static get type(){return control?'LabPositionFlowControlMaterial':'LabPositionFlowNormalMaterial';}
+    customProgramCacheKey(){return super.customProgramCacheKey()+':lab-position-flow:'+control;}
     setupPosition(builder){
+     row.setupCalls++;
      const result=super.setupPosition(builder);
      apply();
      return result;
@@ -64,6 +67,9 @@ async function run(){
    }
    const actual=make(0,true);
    const refs=[];
+   const referenceMaterial=new MeshNormalNodeMaterial();
+   check(actual.mesh.material.customProgramCacheKey()!==referenceMaterial.customProgramCacheKey(),'Reference and candidate cache keys must differ');
+   referenceMaterial.dispose();
    for(const v of [0.5,0.75,0.25,0.5])refs.push(await read(make(v,false).scene));
    check(refs[0].some((v,i)=>Math.abs(v-refs[1][i])>10),'Reference must change');
    renderer.debug.onNodeBuilderCreated=builder=>{
@@ -91,6 +97,7 @@ async function run(){
      f.glError=gl?gl.getError():0;
     }
    }
+   check(row.setupCalls>0,'Custom setupPosition was never invoked');
    check(row.shaders.length>0,'Missing vertex capture');
    row.shaderChecks=row.shaders.map(shader=>({baseAssigned:/\blabPositionFlowBase\s*=/.test(shader),baseUsed:/normalLocal\s*=\s*\(\s*normalLocal\s*\*[^;]*labPositionFlowBase/.test(shader),unusedAssigned:/\blabPositionFlowUnused\s*=/.test(shader)}));
    for(const g of geometries.splice(0))g.dispose();
