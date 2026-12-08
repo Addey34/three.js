@@ -39,7 +39,6 @@ async function run(){
   function add(scene,g,m,i){
    const mesh=new Mesh(g,m);mesh.frustumCulled=false;mesh.position.x=i===0?-1:1;mesh.renderOrder=i;scene.add(mesh);return mesh;
   }
-  const refMaterial=new MeshBasicNodeMaterial({color:0xffffff,toneMapped:false});materials.push(refMaterial);
   function wanted(mode,pair){return mode==='ordinary-static'?[0.5,0.5]:['diffuse-value','position-rebuild','shared-render-group'].includes(mode)?[pair[0],pair[0]]:pair;}
   function coverage(p){
    const n=[0,0];for(let y=0;y<32;y++)for(let x=0;x<64;x++)if(p[(y*64+x)*4]>128)n[x<32?0:1]++;return n;
@@ -59,6 +58,8 @@ async function run(){
    const tracked=new Set();s.cases.push(row);
    const fragment=mode.startsWith('diffuse-');
    let revision=0;
+   row.memoryAtStart={...renderer.info.memory};
+   const refMaterial=new MeshBasicNodeMaterial({color:0xffffff,toneMapped:false});materials.push(refMaterial);
    const refs=[];
    for(const pair of pairs){
     const scene=new Scene();
@@ -75,6 +76,10 @@ async function run(){
     refs.push(pixels);
    }
    check(refs[0].some((v,i)=>Math.abs(v-refs[1][i])>2)||mode==='ordinary-static','Reference must visibly change');
+   // Dispose every reference material, including the shared white material,
+   // before measuring the actual scene. No reference render objects survive.
+   for(const material of materials.splice(firstMaterial))material.dispose();
+   for(const geometry of geometries.splice(firstGeometry))geometry.dispose();
    const gains=[];
    row.memoryBefore={...renderer.info.memory};
    function makeMaterial(index){
@@ -143,6 +148,7 @@ async function run(){
    row.memoryAfterMaterial={...renderer.info.memory};
    for(const g of geometries.splice(firstGeometry))g.dispose();
    for(const material of materials.splice(firstMaterial))if(material!==m)material.dispose();
+   if(device)await device.queue.onSubmittedWorkDone();else gl.finish();
    row.memoryAfterCleanup={...renderer.info.memory};
    row.cleanupError=gl?gl.getError():0;
   }
