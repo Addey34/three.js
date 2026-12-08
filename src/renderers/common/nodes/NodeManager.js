@@ -308,6 +308,8 @@ class NodeManager extends DataMap {
 	 */
 	_createNodeBuilderState( nodeBuilder ) {
 
+		nodeBuilder.observer?.setupUniforms?.( nodeBuilder );
+
 		return new NodeBuilderState(
 			nodeBuilder.vertexShader,
 			nodeBuilder.fragmentShader,
