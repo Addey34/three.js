@@ -240,7 +240,7 @@ class Bindings extends DataMap {
 	}
 
 	/**
-	 * Updates only the shared uniform buffers of the given render object.
+	 * Updates shared uniform buffers and checks object uniform groups for changed values.
 	 *
 	 * @param {RenderObject} renderObject - The render object.
 	 */
@@ -252,7 +252,7 @@ class Bindings extends DataMap {
 
 			for ( const binding of bindGroup.bindings ) {
 
-				if ( ( binding.isNodeUniformsGroup === true || binding.isNodeUniformBuffer === true ) && binding.groupNode.shared === true ) {
+				if ( binding.isNodeUniformsGroup === true || ( binding.isNodeUniformBuffer === true && binding.groupNode.shared === true ) ) {
 
 					const updatedGroup = this.nodes.updateGroup( binding );
 
