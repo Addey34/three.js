@@ -66,6 +66,19 @@ async function run(){
   check(s.references[0].some((v,i)=>i<3&&Math.abs(v-s.references[2][i])>10),'Reference must visibly change');
   check(!gl||gl.getError()===0,'Reference GL error');
   const actual=make(0,true);
+  if(!classic){
+   // Observe the actual material build without compiling a second pipeline.
+   s.shaders=[];
+   renderer.debug.onNodeBuilderCreated=builder=>{
+    if(builder.object!==actual.mesh)return;
+    const build=builder.build;
+    builder.build=function(...args){
+     const result=build.apply(this,args);
+     s.shaders.push({vertex:this.vertexShader,fragment:this.fragmentShader});
+     return result;
+    };
+   };
+  }
   check(actual.mesh.morphTargetInfluences?.length===1,'Expected one morph influence');
   for(let i=0;i<weights.length;i++){
    const w=weights[i];s.phase='morph-'+w;
