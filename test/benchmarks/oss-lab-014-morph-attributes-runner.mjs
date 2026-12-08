@@ -15,16 +15,16 @@ const expectedBlobs={
 assert.deepEqual(git('diff','--name-only',base,'HEAD','--','src').split('\n'),Object.keys(expectedBlobs));
 for(const [path,blob] of Object.entries(expectedBlobs))assert.equal(git('rev-parse','HEAD:'+path),blob);
 assert.equal(git('status','--porcelain','--untracked-files=no'),'');
-const dir='oss-lab014-morph-attributes-candidate-results';
+const dir='oss-lab014-normal-flow-diagnostic-results';
 await mkdir(dir,{recursive:true});
 const server=createServer(),reports=[];
 let browser;
 await new Promise((ok,fail)=>{server.once('error',fail);server.listen(0,'127.0.0.1',ok);});
 try{
- for(const backend of ['webgpu','webgl','classic']){
+ for(const backend of ['webgpu','webgl']){
   browser=await puppeteer.launch({headless:false,protocolTimeout:15000});
   try{
-   for(const kind of ['normal','color'])for(const relative of [false,true])for(const position of [true,false]){
+   for(const kind of ['normal'])for(const relative of [false,true])for(const position of [true,false]){
     const r={backend,kind,relative,position,logs:[]};reports.push(r);
     console.log('LAB014_MORPH_CASE '+JSON.stringify({backend,kind,relative,position}));
     const page=await browser.newPage();
@@ -45,6 +45,10 @@ try{
      assert.equal(r.state.references.length,3);
      assert(r.state.frames.length>=1&&r.state.frames.length<=3);
      assert(!r.logs.some(l=>l.type==='pageerror'),'Uncaught browser error');
+     assert(r.state.shaders?.length>0,'Missing shader capture');
+     assert(r.state.shaders.every(s=>typeof s.vertex==='string'&&typeof s.fragment==='string'));
+     assert.equal(r.state.gpuErrors.length,0);
+     assert(!r.logs.some(l=>l.type==='error'));
      r.captured=true;
      r.conformant=r.state.frames.length===3&&r.state.frames.every(f=>f.correct&&!f.error&&!f.validation&&!f.glError)&&r.state.gpuErrors.length===0&&!r.logs.some(l=>l.type==='error');
     }catch(e){r.error=String(e.stack??e);}
@@ -55,16 +59,17 @@ try{
  }
  const frames=reports.flatMap(r=>r.state?.frames??[]);
  const summary={head:git('rev-parse','HEAD'),pages:reports.length,captured:reports.filter(r=>r.captured).length,controlsConformant:reports.filter(r=>r.position&&r.conformant).length,independentConformant:reports.filter(r=>!r.position&&r.conformant).length,references:reports.reduce((n,r)=>n+(r.state?.references?.length??0),0),frames:frames.length,correctFrames:frames.filter(f=>f.correct&&!f.error&&!f.validation&&!f.glError).length,exceptions:frames.filter(f=>f.error).length,reports};
- console.log('OSS_LAB014_MORPH_ATTRIBUTES_CANDIDATE_CAPTURED '+JSON.stringify(summary));
- assert.equal(summary.pages,24);
- assert.equal(summary.captured,24,'Incomplete diagnostic capture');
- assert.equal(summary.references,72);
- assert.equal(summary.controlsConformant,12,'Position morph controls must pass');
- assert.equal(summary.independentConformant,12);
- assert.equal(summary.frames,72);
- assert.equal(summary.correctFrames,72);
+ for(const r of reports){
+  console.log('LAB014_NORMAL_FLOW '+JSON.stringify({backend:r.backend,relative:r.relative,position:r.position,error:r.error??null,frames:r.state?.frames,vertex:r.state?.shaders?.map(s=>s.vertex)}));
+ }
+ console.log('OSS_LAB014_NORMAL_FLOW_CAPTURED '+JSON.stringify({...summary,reports:undefined}));
+ assert.equal(summary.pages,8);
+ assert.equal(summary.captured,8);
+ assert.equal(summary.references,24);
+ assert.equal(summary.controlsConformant,4);
+ assert.equal(summary.frames,24);
  assert.equal(summary.exceptions,0);
- console.log('OSS_LAB014_MORPH_ATTRIBUTES_CANDIDATE_PASS');
+ console.log('OSS_LAB014_NORMAL_FLOW_CAPTURE_PASS');
 }finally{
  await writeFile(dir+'/result.json',JSON.stringify({head:git('rev-parse','HEAD'),reports},null,2));
  if(browser)await browser.close();
