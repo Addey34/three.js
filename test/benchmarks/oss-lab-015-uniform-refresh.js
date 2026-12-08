@@ -1,5 +1,6 @@
 import { WebGPURenderer, MeshBasicNodeMaterial, Mesh, PlaneGeometry, Scene, OrthographicCamera, RenderTarget } from 'three/webgpu';
 import { Fn, uniform, positionLocal } from 'three/tsl';
+import { RenderObjectRefreshType } from '../../src/constants.js';
 import { renderGroup } from '../../src/nodes/core/UniformGroupNode.js';
 
 const backend=new URLSearchParams(location.search).get('backend');
@@ -52,7 +53,11 @@ async function run(){
   let active=null,frame=null;
   renderer._nodes.needsRefresh=function(ro){
    const result=originalRefresh.call(this,ro);
-   if(ro.object===active&&frame)frame.refresh.push({type:result,hasNode:ro.getMonitor().hasNode});
+   if(ro.object===active&&frame){
+    const effective=frame.forceFull?RenderObjectRefreshType.FULL:result;
+    frame.refresh.push({natural:result,effective,hasNode:ro.getMonitor().hasNode});
+    return effective;
+   }
    return result;
   };
   for(const mode of modes){
@@ -77,13 +82,15 @@ async function run(){
     const build=builder.build;
     builder.build=function(...args){const result=build.apply(this,args);row.shaders.push(this.vertexShader);return result;};
    };
-   for(const [i,v] of values.entries()){
-    const f={frame:i,value:v,refresh:[]};row.frames.push(f);frame=f;
+   const phases=['natural-before','intervention','natural-after'];
+   for(const [phaseIndex,phase] of phases.entries())for(const [i,v] of values.entries()){
+    const forceFull=phase==='intervention'&&['custom-hidden','custom-callback'].includes(mode);
+    const f={frame:phaseIndex*values.length+i,phase,value:v,forceFull,refresh:[]};row.frames.push(f);frame=f;
     if(device)device.pushErrorScope('validation');
     try{
      current=v;
      if(mode!=='custom-callback')gain.value=v;
-     if(mode==='custom-moving')actual.mesh.position.z=i*0.05;
+     if(mode==='custom-moving')actual.mesh.position.z=f.frame*0.05;
      const pixels=await read(actual.scene);
      f.coverage=lit(pixels);f.expectedCoverage=lit(refs[i]);f.uniformValue=gain.value;f.callbackCalls=row.callbackCalls;
      f.mismatchedPixels=0;
