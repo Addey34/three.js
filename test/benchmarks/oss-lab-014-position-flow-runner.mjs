@@ -12,7 +12,7 @@ const paths=git('diff','--name-only',base,'HEAD','--','src');
 assert.equal(paths,variant==='before'?'':'src/nodes/core/NodeBuilder.js');
 assert.equal(git('rev-parse','HEAD:src/nodes/core/NodeBuilder.js'),variant==='before'?'989fe23e057be42a76729d89cf7bdccc576ca896':'6392a0e2285bf84423416eae96533b47fbf8f82b');
 assert.equal(git('status','--porcelain','--untracked-files=no'),'');
-const dir='oss-lab014-position-flow-r2-'+variant+'-results';
+const dir='oss-lab014-position-flow-r3-'+variant+'-results';
 await mkdir(dir,{recursive:true});
 const server=createServer(),reports=[];
 let browser;
@@ -40,13 +40,13 @@ try{
    for(const c of r.state.cases){
     assert.deepEqual(c.frames.map(f=>f.value),[0.5,0.75,0.25,0.5]);
     assert(c.frames.every(f=>!f.error&&!f.validation&&!f.glError));
-    assert(c.setupCalls>0);
-    assert(c.shaderChecks.length>0);
+    assert.equal(c.setupCalls,4);
+    assert.equal(c.shaderChecks.length,4);
     assert(c.shaderChecks.every(q=>q.baseUsed&&!q.unusedAssigned));
     const shouldPass=variant==='after'||c.control;
     assert(c.shaderChecks.every(q=>q.baseAssigned===shouldPass),'Unexpected base assignment');
     if(shouldPass)assert(c.frames.every(f=>f.correct),'Pixel mismatch');
-    else assert(c.frames.some(f=>!f.correct),'Expected defect was not reproduced');
+    else assert(c.frames.every(f=>!f.correct),'Expected defect was not reproduced for every value');
     console.log('LAB014_POSITION_FLOW '+JSON.stringify({variant,backend,control:c.control,frames:c.frames,setupCalls:c.setupCalls,shaderChecks:c.shaderChecks}));
    }
    r.captured=true;
@@ -57,7 +57,7 @@ try{
  const summary={head:git('rev-parse','HEAD'),variant,pages:reports.length,captured:reports.filter(r=>r.captured).length,cases:cases.length,frames:frames.length,correctFrames:frames.filter(f=>f.correct).length};
  console.log('OSS_LAB014_POSITION_FLOW_CAPTURED '+JSON.stringify(summary));
  assert.equal(summary.captured,2);assert.equal(summary.cases,4);assert.equal(summary.frames,16);
- if(variant==='after')assert.equal(summary.correctFrames,16);
+ assert.equal(summary.correctFrames,variant==='after'?16:8);
  console.log('OSS_LAB014_POSITION_FLOW_PASS '+variant);
 }finally{
  await writeFile(dir+'/result.json',JSON.stringify({head:git('rev-parse','HEAD'),variant,reports},null,2));
