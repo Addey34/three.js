@@ -13,7 +13,7 @@ const expectedBlobs={
  'src/renderers/shaders/ShaderChunk/morphtarget_pars_vertex.glsl.js':'47458205e8f0606573c87a5d4b6c6899386d09a3',
  'src/renderers/webgl/WebGLMorphtargets.js':'0813b7f775cc990c451fda1e7c17022d81e34224'
 };
-assert.deepEqual(git('diff','--name-only',base,'HEAD','--','src').split('\n'),Object.keys(expectedBlobs));
+assert.deepEqual(git('diff','--name-only',base,'HEAD','--','src').split('\n').sort(),Object.keys(expectedBlobs).sort());
 for(const [path,blob] of Object.entries(expectedBlobs))assert.equal(git('rev-parse','HEAD:'+path),blob);
 assert.equal(git('status','--porcelain','--untracked-files=no'),'');
 const dir='oss-lab014-normal-flow-candidate-results';
