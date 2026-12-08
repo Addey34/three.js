@@ -7,9 +7,11 @@ import puppeteer from 'puppeteer';
 
 const git=(...args)=>execFileSync('git',args,{encoding:'utf8'}).trim();
 const base='ac926522cc6c56dbf89c9d914791da28367b4b31';
-assert.equal(git('diff','--name-only',base,'HEAD','--','src'),'');
+const variant=process.argv[2];assert(['before','after'].includes(variant));
+assert.equal(git('diff','--name-only',base,'HEAD','--','src'),variant==='before'?'':'src/materials/nodes/NodeMaterial.js');
+assert.equal(git('rev-parse','HEAD:src/materials/nodes/NodeMaterial.js'),variant==='before'?'e20321731065e2b360f06649b78891fe52333453':git('hash-object','src/materials/nodes/NodeMaterial.js'));
 assert.equal(git('status','--porcelain','--untracked-files=no'),'');
-const dir='oss-lab015-uniform-refresh-baseline-results';
+const dir='oss-lab015-uniform-refresh-c-'+variant+'-results';
 await mkdir(dir,{recursive:true});
 const server=createServer(),reports=[];
 let browser;
@@ -33,11 +35,21 @@ try{
    assert(r.state?.ready,'Diagnostic deadline exceeded');assert(!r.state.error,r.state.error);
    assert.equal(r.state.gpuErrors.length,0);
    assert(!r.logs.some(l=>l.type==='pageerror'||l.type==='error'),'Browser error');
-   assert.deepEqual(r.state.cases.map(c=>c.mode),['public-position','custom-exposed','custom-hidden','custom-callback','custom-shared','custom-moving']);
+   assert.deepEqual(r.state.cases.map(c=>c.mode),['public-position','custom-exposed','custom-hidden','custom-callback','custom-shared','custom-moving','ordinary-static']);
    for(const c of r.state.cases){
     assert.deepEqual(c.frames.map(f=>f.value),[0.5,0.75,0.25,0.75,0.5,0.5]);
     assert(c.frames.every(f=>!f.error&&!f.validation&&!f.glError&&f.refresh.length===1));
     assert.equal(c.shaders.length,1);assert(c.frames[0].correct);
+    const affected=['custom-hidden','custom-callback'].includes(c.mode);
+    for(const f of c.frames){
+     const q=f.refresh[0];
+     assert.equal(f.uniformValue,f.value);
+     const expectedType=f.frame===0?2:(
+      ['public-position','custom-exposed','custom-moving'].includes(c.mode)||variant==='after'&&c.mode.startsWith('custom-')?2:1);
+     assert.equal(q.type,expectedType,'Refresh mismatch: '+c.mode+' '+f.frame);
+     assert.equal(f.correct,variant==='after'||!affected||f.value===0.5,'Pixel mismatch: '+c.mode+' '+f.frame);
+    }
+    if(c.mode==='custom-callback')assert.equal(c.callbackCalls,6);
     console.log('LAB015_UNIFORM_ROW '+JSON.stringify({backend,mode:c.mode,setupCalls:c.setupCalls,callbackCalls:c.callbackCalls,frames:c.frames}));
    }
    for(const c of r.state.cases.filter(c=>['public-position','custom-exposed'].includes(c.mode)))assert(c.frames.every(f=>f.correct),'Positive control failed: '+c.mode);
@@ -48,8 +60,8 @@ try{
  const cases=reports.flatMap(r=>r.state?.cases??[]),frames=cases.flatMap(c=>c.frames);
  const summary={head:git('rev-parse','HEAD'),pages:reports.length,captured:reports.filter(r=>r.captured).length,cases:cases.length,frames:frames.length,correctFrames:frames.filter(f=>f.correct).length,controlFrames:cases.filter(c=>['public-position','custom-exposed'].includes(c.mode)).flatMap(c=>c.frames).filter(f=>f.correct).length};
  console.log('OSS_LAB015_UNIFORM_CAPTURED '+JSON.stringify(summary));
- assert.equal(summary.captured,2);assert.equal(summary.cases,12);assert.equal(summary.frames,72);assert.equal(summary.controlFrames,24);
- console.log('OSS_LAB015_UNIFORM_DIAGNOSTIC_PASS');
+ assert.equal(summary.captured,2);assert.equal(summary.cases,14);assert.equal(summary.frames,84);assert.equal(summary.controlFrames,24);assert.equal(summary.correctFrames,variant==='before'?72:84);
+ console.log('OSS_LAB015_UNIFORM_CANDIDATE_PASS '+variant+'');
 }finally{
  await writeFile(dir+'/result.json',JSON.stringify({head:git('rev-parse','HEAD'),reports},null,2));
  if(browser)await browser.close();
