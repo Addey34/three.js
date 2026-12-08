@@ -3926,7 +3926,7 @@ class NodeBuilder {
 
 			this.setBuildStage( buildStage );
 
-			if ( buildStage !== 'analyze' && this.context.position && this.context.position.isNode ) {
+			if ( this.context.position && this.context.position.isNode ) {
 
 				this.flowNodeFromShaderStage( 'vertex', this.context.position );
 
@@ -3955,13 +3955,6 @@ class NodeBuilder {
 					}
 
 				}
-
-			}
-
-			// Analyze position assignments after their consumers in both shader stages.
-			if ( buildStage === 'analyze' && this.context.position && this.context.position.isNode ) {
-
-				this.flowNodeFromShaderStage( 'vertex', this.context.position );
 
 			}
 
