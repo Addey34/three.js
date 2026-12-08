@@ -7,7 +7,7 @@ const s=window.lab015={ready:false,phase:'init',backend,cases:[],gpuErrors:[]};
 const check=(v,m)=>{if(!v)throw Error(m);};
 async function run(){
  const renderer=new WebGPURenderer({antialias:false,forceWebGL:backend==='webgl'});
- let device,gl,listener,target,originalRefresh;
+ let device,gl,listener,target,originalRefresh,originalGeometry,originalBinding;
  const geometries=[],materials=[];
  try{
   await renderer.init();
@@ -55,6 +55,19 @@ async function run(){
    if(ro.object===active&&frame)frame.refresh.push({type:result,hasNode:ro.getMonitor().hasNode});
    return result;
   };
+  originalGeometry=renderer._geometries.updateForRender;
+  renderer._geometries.updateForRender=function(ro){
+   if(ro.object===active&&frame)frame.geometryUpdates++;
+   return originalGeometry.apply(this,arguments);
+  };
+  originalBinding=renderer.backend.updateBinding;
+  renderer.backend.updateBinding=function(binding){
+   if(frame&&binding.isNodeUniformsGroup===true){
+    if(binding.groupNode.shared===true)frame.sharedUploads++;
+    else frame.objectUploads++;
+   }
+   return originalBinding.apply(this,arguments);
+  };
   for(const mode of modes){
    s.phase=mode;
    const row={mode,frames:[],shaders:[],setupCalls:0,callbackCalls:0};s.cases.push(row);
@@ -82,7 +95,7 @@ async function run(){
     builder.build=function(...args){const result=build.apply(this,args);row.shaders.push(this.vertexShader);return result;};
    };
    for(const [i,v] of values.entries()){
-    const f={frame:i,value:v,refresh:[]};row.frames.push(f);frame=f;
+    const f={frame:i,value:v,refresh:[],geometryUpdates:0,sharedUploads:0,objectUploads:0};row.frames.push(f);frame=f;
     if(device)device.pushErrorScope('validation');
     try{
      current=v;
@@ -109,6 +122,8 @@ async function run(){
   }
  }finally{
   if(originalRefresh)renderer._nodes.needsRefresh=originalRefresh;
+  if(originalGeometry)renderer._geometries.updateForRender=originalGeometry;
+  if(originalBinding)renderer.backend.updateBinding=originalBinding;
   renderer.debug.onNodeBuilderCreated=null;
   renderer.setRenderTarget(null);
   for(const g of geometries)g.dispose();
