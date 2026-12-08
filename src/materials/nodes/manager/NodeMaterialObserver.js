@@ -152,6 +152,12 @@ class NodeMaterialObserver {
 		this.hasNode = this.containsNode( builder );
 
 		/**
+		 * Whether custom position setup may require per-object uniform refresh.
+		 * @type {boolean}
+		 */
+		this.hasCustomPosition = false;
+
+		/**
 		 * Whether the node builder's 3D object is animated or not.
 		 *
 		 * @type {boolean}
@@ -1078,7 +1084,7 @@ class NodeMaterialObserver {
 
 		const { renderId } = nodeFrame;
 
-		let refreshType = RenderObjectRefreshType.NONE;
+		let refreshType = this.hasCustomPosition ? RenderObjectRefreshType.SHARED : RenderObjectRefreshType.NONE;
 
 		// shared UBOs are potentially never updated when objects don't change. Below block
 		// make sure these UBOs are updated at least once.
