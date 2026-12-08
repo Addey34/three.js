@@ -7,10 +7,12 @@ import puppeteer from 'puppeteer';
 
 const git=(...args)=>execFileSync('git',args,{encoding:'utf8'}).trim();
 const base='ac926522cc6c56dbf89c9d914791da28367b4b31';
-const variant='d2';
-assert.equal(git('diff','--name-only','c95dafb06ea0518217c096e32283cc41502826be','HEAD','--','src'),'');
+const variant=process.argv[2];assert(['before','after'].includes(variant));
+const paths=git('diff','--name-only','ac926522cc6c56dbf89c9d914791da28367b4b31','HEAD','--','src').split('\n');
+assert.deepEqual(paths,variant==='before'?['src/materials/nodes/NodeMaterial.js','src/materials/nodes/manager/NodeMaterialObserver.js','src/renderers/common/Bindings.js']:['src/materials/nodes/manager/NodeMaterialObserver.js','src/renderers/common/Bindings.js','src/renderers/common/nodes/NodeManager.js']);
+assert.equal(git('rev-parse','HEAD:src/renderers/common/Bindings.js'),'25a6b9e6406e0463462dbab0c0dcef9f132bca74');
 assert.equal(git('status','--porcelain','--untracked-files=no'),'');
-const dir='oss-lab015-cache-and-hook-results';
+const dir='oss-lab015-compiled-uniforms-'+variant+'-results';
 await mkdir(dir,{recursive:true});
 const server=createServer(),reports=[];
 let browser;
@@ -34,17 +36,22 @@ try{
    assert(r.state?.ready,'Diagnostic deadline exceeded');assert(!r.state.error,r.state.error);
    assert.equal(r.state.gpuErrors.length,0);
    assert(!r.logs.some(l=>l.type==='pageerror'||l.type==='error'),'Browser error');
-   assert.deepEqual(r.state.cases.map(c=>c.mode),['public-callback','shared-material-callback','ordinary-static','diffuse-value','diffuse-callback','position-rebuild']);
+   assert.deepEqual(r.state.cases.map(c=>c.mode),['public-callback','shared-material-callback','ordinary-static','diffuse-value','diffuse-callback','position-rebuild','shared-render-group']);
    for(const c of r.state.cases){
     assert.deepEqual(c.frames.map(f=>f.frame),[0,1,2,3,4,5]);
     assert(c.frames.every(f=>!f.error&&!f.validation&&!f.glError&&f.refresh.length===2));
     assert.equal(c.shaders.length,c.mode==='position-rebuild'?2:1);assert(c.frames[0].correct);
     for(const f of c.frames){
      assert.deepEqual(f.refresh.map(q=>q.slot),[0,1]);
-     assert(f.refresh.every(q=>[0,1,2].includes(q.type)));
+     const full=f.frame===0||c.mode==='public-callback'||c.mode==='position-rebuild'&&f.frame===3;
+     const fast=c.mode==='ordinary-static'||(variant==='before'?c.mode.startsWith('diffuse-'):c.mode==='shared-render-group');
+     assert.deepEqual(f.refresh.map(q=>q.type),full?[2,2]:fast?[1,0]:[1,1],'Refresh decisions: '+c.mode+' '+f.frame);
+     if(variant==='after')assert(f.refresh.every(q=>q.unmonitored===!['ordinary-static','shared-render-group'].includes(c.mode)),'Compiled uniform classification: '+c.mode);
      if(c.mode.endsWith('callback'))assert.deepEqual(f.callbacks,f.refresh.filter(q=>q.type!==0).map(q=>q.slot));
     }
-    if(!c.mode.startsWith('diffuse-'))assert(c.frames.every(f=>f.correct),'Positive control failed: '+c.mode);
+    const bad=variant==='before'?(c.mode==='diffuse-value'?[1,2,3]:c.mode==='diffuse-callback'?[1,2]:[]):[];
+    assert.deepEqual(c.frames.filter(f=>!f.correct).map(f=>f.frame),bad,'Image qualification: '+c.mode);
+    if(c.mode==='diffuse-callback')assert.equal(c.callbackCalls,variant==='before'?7:12);
     if(c.mode==='shared-material-callback')assert.equal(c.callbackCalls,12);
     if(c.mode==='position-rebuild'){assert.equal(c.setupCalls,2);assert.notEqual(c.shaders[0].vertex,c.shaders[1].vertex);}
     if(c.mode.startsWith('diffuse-'))assert(c.shaders.every(s=>s.uniforms.some(u=>u.stage==='fragment'&&u.custom&&u.shared===false)),'Missing fragment custom uniform');
@@ -58,8 +65,8 @@ try{
  const cases=reports.flatMap(r=>r.state?.cases??[]),frames=cases.flatMap(c=>c.frames);
  const summary={head:git('rev-parse','HEAD'),pages:reports.length,captured:reports.filter(r=>r.captured).length,cases:cases.length,frames:frames.length,correctFrames:frames.filter(f=>f.correct).length,correctSlots:frames.reduce((n,f)=>n+(f.mismatchedPixels??[]).filter(v=>v===0).length,0),none:frames.flatMap(f=>f.refresh).filter(q=>q.type===0).length,shared:frames.flatMap(f=>f.refresh).filter(q=>q.type===1).length,full:frames.flatMap(f=>f.refresh).filter(q=>q.type===2).length};
  console.log('OSS_LAB015_SHARED_CAPTURED '+JSON.stringify(summary));
- assert.equal(summary.captured,2);assert.equal(summary.cases,12);assert.equal(summary.frames,72);assert(summary.correctFrames>=48);
- console.log('OSS_LAB015_E_DIAGNOSTIC_PASS '+variant);
+ assert.equal(summary.captured,2);assert.equal(summary.cases,14);assert.equal(summary.frames,84);assert.equal(summary.correctFrames,variant==='before'?74:84);assert.equal(summary.correctSlots,variant==='before'?158:168);assert.equal(summary.full,52);assert.equal(summary.shared,variant==='before'?86:96);assert.equal(summary.none,variant==='before'?30:20);
+ console.log('OSS_LAB015_E2_PASS '+variant);
 }finally{
  await writeFile(dir+'/result.json',JSON.stringify({head:git('rev-parse','HEAD'),reports},null,2));
  if(browser)await browser.close();
