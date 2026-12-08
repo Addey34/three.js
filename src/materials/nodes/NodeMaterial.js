@@ -475,7 +475,10 @@ class NodeMaterial extends Material {
 	 */
 	setupObserver( builder ) {
 
-		return new NodeMaterialObserver( builder );
+		const observer = new NodeMaterialObserver( builder );
+		observer.hasCustomPosition = this.setupPosition !== NodeMaterial.prototype.setupPosition;
+
+		return observer;
 
 	}
 
