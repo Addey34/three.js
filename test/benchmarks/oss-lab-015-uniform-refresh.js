@@ -30,7 +30,7 @@ async function run(){
   renderer.setRenderTarget(target);
   const camera=new OrthographicCamera(-2,2,1,-1,0.1,10);camera.position.z=2;
   const pairs=[[0.5,0.75],[0.75,0.25],[0.25,0.5],[0.75,0.75],[0.5,0.75],[0.5,0.75]];
-  const modes=['public-callback','shared-material-callback','ordinary-static','diffuse-value','diffuse-callback','position-rebuild'];
+  const modes=['public-callback','shared-material-callback','ordinary-static','diffuse-value','diffuse-callback','position-rebuild','shared-render-group'];
   const read=async scene=>{
    renderer.render(scene,camera);
    const p=await renderer.readRenderTargetPixelsAsync(target,0,0,64,32);
@@ -40,7 +40,7 @@ async function run(){
    const mesh=new Mesh(g,m);mesh.frustumCulled=false;mesh.position.x=i===0?-1:1;mesh.renderOrder=i;scene.add(mesh);return mesh;
   }
   const refMaterial=new MeshBasicNodeMaterial({color:0xffffff,toneMapped:false});materials.push(refMaterial);
-  function wanted(mode,pair){return mode==='ordinary-static'?[0.5,0.5]:['diffuse-value','position-rebuild'].includes(mode)?[pair[0],pair[0]]:pair;}
+  function wanted(mode,pair){return mode==='ordinary-static'?[0.5,0.5]:['diffuse-value','position-rebuild','shared-render-group'].includes(mode)?[pair[0],pair[0]]:pair;}
   function coverage(p){
    const n=[0,0];for(let y=0;y<32;y++)for(let x=0;x<64;x++)if(p[(y*64+x)*4]>128)n[x<32?0:1]++;return n;
   }
@@ -49,7 +49,7 @@ async function run(){
   renderer._nodes.needsRefresh=function(ro){
    const result=originalRefresh.call(this,ro);
    const slot=active?active.indexOf(ro.object):-1;
-   if(slot>=0&&frame)frame.refresh.push({slot,type:result,hasNode:ro.getMonitor().hasNode});
+   if(slot>=0&&frame)frame.refresh.push({slot,type:result,hasNode:ro.getMonitor().hasNode,unmonitored:ro.getMonitor().hasUnmonitoredUniforms??null});
    return result;
   };
   for(const mode of modes){
