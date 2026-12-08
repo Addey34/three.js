@@ -6,7 +6,7 @@ import puppeteer from 'puppeteer';
 const git=(...args)=>execFileSync('git',args,{encoding:'utf8'}).trim();
 assert.equal(git('diff','--name-only','ac926522cc6c56dbf89c9d914791da28367b4b31','HEAD','--','src'),'src/renderers/webgpu/utils/WebGPUUtils.js');
 assert.equal(git('status','--porcelain','--untracked-files=no'),'');
-const dir='oss-issue-35783-lifecycle-results';await mkdir(dir,{recursive:true});
+const dir='oss-issue-35783-mrt-depth-results';await mkdir(dir,{recursive:true});
 const server=createServer(),reports=[];let browser;
 await new Promise((ok,fail)=>{server.once('error',fail);server.listen(0,'127.0.0.1',ok);});
 try{
@@ -19,27 +19,28 @@ try{
    await page.waitForFunction(()=>window.report?.ready,{timeout:120000});
    r.state=await page.evaluate(()=>window.report);
    assert(!r.state.error,r.state.error);assert.equal(r.state.gpuErrors.length,0);assert.equal(r.logs.length,0);
-   assert.equal(r.state.cases.length,backend==='webgpu'?12:5);
-   assert.equal(r.state.cleanup.length,backend==='webgpu'?2:1);
-   for(const item of r.state.cleanup){console.log('ISSUE35783_C_CLEANUP '+JSON.stringify({backend,...item}));assert(!item.textureTracked&&!item.targetTracked&&!item.backendTracked);}
+   assert.equal(r.state.cases.length,backend==='webgpu'?12:4);
    for(const c of r.state.cases){
-    console.log('ISSUE35783_C_ROW '+JSON.stringify({backend,...c}));
-    assert(!c.error,c.error);assert.equal(c.validation,null);assert.equal(c.glError,0);
-    assert.equal(c.loads.length,c.mode==='unresolved'?4:1);
-    assert(c.loads.every(v=>v.correct),'Pixel mismatch');
-    assert(c.shaderCaptured);assert.equal(c.builds,1,'Unexpected shader rebuild');
-    assert.equal(c.multisampledShader,c.mode==='unresolved');
+    console.log('ISSUE35783_D_ROW '+JSON.stringify({backend,...c}));
+    assert(!c.error,c.error);assert.equal(c.validation,null);assert.equal(c.glError,0);assert.equal(c.remaining,0);
+    assert.equal(c.hasDepth,c.depth);
+    assert.deepEqual(c.loads.map(v=>v.name),backend==='webgpu'&&c.depth?['output','aux','combined','depth']:['output','aux','combined']);
+    for(const group of c.loads){
+     assert(group.shaderCaptured);assert.equal(group.builds,1);
+     assert.equal(group.multisampledShader,group.expectedMultisampled);
+     assert.equal(group.values.length,group.name==='depth'?(c.mode==='single'?1:4):c.mode==='unresolved'?4:1);
+     assert(group.values.every(v=>v.correct),'Pixel mismatch: '+group.name);
+    }
     if(backend==='webgpu'){
-     assert.equal(c.primarySamples,c.mode==='unresolved'?4:1);
-     assert.equal(c.msaaSamples,c.mode==='single'?0:4);
-     assert.equal(c.auxiliary,c.mode==='resolved');
-     assert.deepEqual(c.actualSize,[c.size,c.size]);
-     assert.equal(c.reallocated,c.changedMode||c.resized);
+     assert.equal(c.attachments.length,2);
+     assert.deepEqual(c.attachments.map(v=>v.format),['rgba8unorm',c.format==='mixed'?'rgba16float':'rgba8unorm']);
+     for(const a of c.attachments){assert.equal(a.samples,c.mode==='unresolved'?4:1);assert.equal(a.auxiliary,c.mode==='resolved');}
+     if(c.depth)assert.equal(c.depthSamples,c.mode==='single'?1:4);
     }
    }
    r.pass=true;
   }catch(e){r.error=String(e.stack??e);console.log('ISSUE35783_ERROR '+JSON.stringify({backend,error:r.error,logs:r.logs,state:r.state?.error}));}
   finally{await page.close();await browser.close();browser=null;}
  }
- const cases=reports.flatMap(r=>r.state?.cases??[]);console.log('ISSUE35783_C_CAPTURED '+JSON.stringify({head:git('rev-parse','HEAD'),pages:reports.filter(r=>r.pass).length,cases:cases.length,loads:cases.reduce((n,c)=>n+c.loads.length,0)}));assert.equal(reports.filter(r=>r.pass).length,2);console.log('ISSUE35783_C_PASS');
+ const cases=reports.flatMap(r=>r.state?.cases??[]);console.log('ISSUE35783_D_CAPTURED '+JSON.stringify({head:git('rev-parse','HEAD'),pages:reports.filter(r=>r.pass).length,cases:cases.length,loads:cases.reduce((n,c)=>n+c.loads.reduce((m,g)=>m+g.values.length,0),0)}));assert.equal(reports.filter(r=>r.pass).length,2);assert.equal(cases.length,16);assert.equal(cases.reduce((n,c)=>n+c.loads.reduce((m,g)=>m+g.values.length,0),0),102);console.log('ISSUE35783_D_PASS');
 }finally{await writeFile(dir+'/result.json',JSON.stringify({head:git('rev-parse','HEAD'),reports},null,2));if(browser)await browser.close();await new Promise(ok=>server.close(ok));}
