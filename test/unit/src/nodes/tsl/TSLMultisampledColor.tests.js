@@ -8,7 +8,7 @@ export default QUnit.module( 'Nodes', () => {
 
 		QUnit.module( 'Multisampled color textures', () => {
 
-			for ( const [ format, type ] of [ [ 'RGBA8', UnsignedByteType ], [ 'RGBA16F', HalfFloatType ] ] ) {
+			for ( const [ format, type ] of [[ 'RGBA8', UnsignedByteType ], [ 'RGBA16F', HalfFloatType ]] ) {
 
 				QUnit.test( 'reads stored color samples (' + format + ')', async ( assert ) => {
 
